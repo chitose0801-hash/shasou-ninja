@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>車窓忍者 AR</title>
+<style>
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --accent: #ff3b5c;
+    --glass: rgba(12, 16, 28, 0.56);
+    --glass-border: rgba(255, 255, 255, 0.18);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0b1020;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+    color: #fff;
+    touch-action: manipulation;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    background: #0b1020;
+  }
+
+  #cam {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+  }
+
+  #gameCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: manipulation;
+  }
+
+  /* スタート画面 */
+  #startOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: calc(var(--safe-top) + 20px) calc(var(--safe-right) + 24px) calc(var(--safe-bottom) + 24px) calc(var(--safe-left) + 24px);
+    background: radial-gradient(circle at 50% 35%, rgba(255, 59, 92, 0.22), rgba(8, 12, 24, 0.92) 70%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: opacity 0.25s ease;
+  }
+
+  #startOverlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .logo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255, 59, 92, 0.18);
+    border: 1px solid rgba(255, 110, 134, 0.45);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #ffd5dc;
+    margin-bottom: 14px;
+  }
+
+  .title {
+    font-size: clamp(36px, 9vw, 56px);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    margin: 0 0 10px;
+    text-align: center;
+    text-shadow: 0 4px 24px rgba(255, 59, 92, 0.45);
+  }
+
+  .subtitle {
+    font-size: 14px;
+    line-height: 1.65;
+    color: rgba(255, 255, 255, 0.84);
+    text-align: center;
+    max-width: 340px;
+    margin: 0 0 26px;
+  }
+
+  .btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 290px;
+  }
+
+  .btn-primary, .btn-secondary {
+    appearance: none;
+    border: 0;
+    border-radius: 16px;
+    padding: 15px 20px;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+
+  .btn-primary:active, .btn-secondary:active {
+    transform: scale(0.97);
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #ff3b5c 0%, #ff6b4a 100%);
+    color: #fff;
+    box-shadow: 0 10px 28px rgba(255, 59, 92, 0.42);
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+
+  .hint-note {
+    margin-top: 18px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.56);
+    text-align: center;
+    max-width: 320px;
+  }
+
+  #errBox {
+    display: none;
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 59, 92, 0.22);
+    border: 1px solid rgba(255, 99, 125, 0.55);
+    color: #ffe3e8;
+    font-size: 12px;
+    line-height: 1.5;
+    max-width: 320px;
+    text-align: center;
+  }
+
+  /* プレイ中HUD */
+  #hud {
+    position: fixed;
+    top: calc(var(--safe-top) + 10px);
+    left: calc(var(--safe-left) + 12px);
+    right: calc(var(--safe-right) + 12px);
+    z-index: 15;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  #hud.visible {
+    opacity: 1;
+  }
+
+  .score-pill {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 14px;
+    padding: 8px 13px;
+    min-width: 118px;
+  }
+
+  .score-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  .score-val {
+    font-size: 22px;
+    font-weight: 900;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .combo-val {
+    font-size: 12px;
+    font-weight: 800;
+    color: #ff8fa3;
+    min-height: 15px;
+    margin-top: 2px;
+  }
+
+  .hud-right {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .icon-btn {
+    appearance: none;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #fff;
+    border-radius: 12px;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+
+  .icon-btn.active {
+    background: rgba(255, 59, 92, 0.72);
+    border-color: rgba(255, 160, 176, 0.7);
+  }
+
+  /* 下部コントロールバー */
+  #bottomBar {
+    position: fixed;
+    left: calc(var(--safe-left) + 12px);
+    right: calc(var(--safe-right) + 12px);
+    bottom: calc(var(--safe-bottom) + 12px);
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  #bottomBar.visible {
+    opacity: 1;
+  }
+
+  .tap-hint {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.78);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  }
+
+  .controls-panel {
+    pointer-events: auto;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 16px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .ctrl-btn {
+    flex: 1;
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .ctrl-btn.on {
+    background: rgba(255, 59, 92, 0.65);
+    border-color: rgba(255, 160, 176, 0.7);
+  }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.82);
+  }
+
+  .slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    height: 22px;
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="gameCanvas"></canvas>
+</div>
+
+<!-- スタートオーバーレイ -->
+<div id="startOverlay">
+  <div class="logo-badge">🥷 REALTIME AR RUNNER</div>
+  <h1 class="title">車窓忍者</h1>
+  <p class="subtitle">
+    カメラに映した電柱やガードレール、窓枠や机のフチをリアルタイムで検出して、忍者が自動で走って飛び越えるよ！<br>
+    画面タップでジャンプ（2段ジャンプOK）！
+  </p>
+  <div class="btn-stack">
+    <button id="btnCamera" class="btn-primary" type="button">📷 カメラで遊ぶ</button>
+    <button id="btnDemo" class="btn-secondary" type="button">🌆 車窓デモで試す</button>
+  </div>
+  <div id="errBox"></div>
+  <p class="hint-note">
+    ※ iPhoneのSafariでカメラを使うには、HTTPSのURL（GitHub Pagesなど）で開いてね。
+    映像は端末内だけで解析され、外には一切送られません。
+  </p>
+</div>
+
+<!-- 上部HUD -->
+<div id="hud">
+  <div class="score-pill">
+    <div class="score-label" id="modeBadge">MODE</div>
+    <div class="score-val" id="scoreVal">0</div>
+    <div class="combo-val" id="comboVal"></div>
+  </div>
+  <div class="hud-right">
+    <button id="btnPanel" class="icon-btn" type="button">⚙ 設定</button>
+    <button id="btnBack" class="icon-btn" type="button">← 戻る</button>
+  </div>
+</div>
+
+<!-- 下部コントロール -->
+<div id="bottomBar">
+  <div class="tap-hint" id="tapHint">画面タップでジャンプ / 2段ジャンプ</div>
+  <div class="controls-panel" id="controlsPanel">
+    <div class="controls-row">
+      <button id="btnAuto" class="ctrl-btn on" type="button">自動回避 ON</button>
+      <button id="btnDir" class="ctrl-btn" type="button">進行 →</button>
+      <button id="btnOverlay" class="ctrl-btn on" type="button">検出ライン ON</button>
+      <button id="btnSwitchMode" class="ctrl-btn" type="button">デモ切替</button>
+    </div>
+    <div class="slider-row">
+      <span>感度</span>
+      <input id="sensitivity" type="range" min="15" max="85" value="42">
+      <span id="sensVal">42</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cam = document.getElementById('cam');
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d', { alpha: true });
+
+  // オフスクリーン解析用（超軽量 160x90）
+  const ANALYZE_W = 160;
+  const ANALYZE_H = 90;
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = ANALYZE_W;
+  offCanvas.height = ANALYZE_H;
+  const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+  // UI要素
+  const startOverlay = document.getElementById('startOverlay');
+  const btnCamera = document.getElementById('btnCamera');
+  const btnDemo = document.getElementById('btnDemo');
+  const errBox = document.getElementById('errBox');
+  const hud = document.getElementById('hud');
+  const bottomBar = document.getElementById('bottomBar');
+  const controlsPanel = document.getElementById('controlsPanel');
+  const modeBadge = document.getElementById('modeBadge');
+  const scoreVal = document.getElementById('scoreVal');
+  const comboVal = document.getElementById('comboVal');
+  const btnPanel = document.getElementById('btnPanel');
+  const btnBack = document.getElementById('btnBack');
+  const btnAuto = document.getElementById('btnAuto');
+  const btnDir = document.getElementById('btnDir');
+  const btnOverlay = document.getElementById('btnOverlay');
+  const btnSwitchMode = document.getElementById('btnSwitchMode');
+  const sensitivitySlider = document.getElementById('sensitivity');
+  const sensVal = document.getElementById('sensVal');
+  const tapHint = document.getElementById('tapHint');
+
+  // 状態
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  let running = false;
+  let mode = 'idle'; // 'camera' | 'demo'
+  let stream = null;
+  let rafId = null;
+  let lastTime = 0;
+
+  let autoRun = true;
+  let direction = 1; // 1: 右へ進む（景色が左に流れる）, -1: 左へ進む
+  let showOverlay = true;
+  let sensitivity = 42;
+  let panelOpen = true;
+
+  let score = 0;
+  let combo = 0;
+  let comboTimer = 0;
+  let actionText = '';
+  let actionTextTimer = 0;
+  let demoScroll = 0;
+
+  // 検出結果
+  let detectedGroundY = 0.72; // 正規化 0..1
+  let smoothGroundY = 0.72;
+  let detectedPoles = []; // { xNorm, strength, topNorm, bottomNorm }
+  let detectedLedges = []; // { yNorm, strength }
+  let edgePoints = []; // 可視化用 { x, y, type }
+
+  // 忍者状態
+  const ninja = {
+    x: 0.28,
+    y: 0.72,
+    vy: 0,
+    grounded: true,
+    jumpsLeft: 2,
+    runCycle: 0,
+    spinAngle: 0,
+    wallKickTimer: 0,
+    autoJumpCooldown: 0,
+    scaleY: 1,
+    scaleX: 1,
+    scarf: [],
+    afterimages: []
+  };
+
+  // パーティクル
+  let particles = [];
+
+  // デモ用の電柱＆背景
+  const demoPoles = [];
+  for (let i = 0; i < 6; i++) {
+    demoPoles.push({
+      x: i * 0.28 + Math.random() * 0.08,
+      width: 0.018 + Math.random() * 0.008,
+      hasCrossarm: i % 2 === 0,
+      passed: false
+    });
+  }
+  const demoBuildings = [];
+  for (let i = 0; i < 16; i++) {
+    demoBuildings.push({
+      x: i * 0.09,
+      w: 0.055 + Math.random() * 0.05,
+      h: 0.14 + Math.random() * 0.22,
+      tone: Math.floor(Math.random() * 3)
+    });
+  }
+
+  function resize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+    canvas.style.width = viewW + 'px';
+    canvas.style.height = viewH + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function initScarf() {
+    ninja.scarf = [];
+    for (let i = 0; i < 10; i++) {
+      ninja.scarf.push({ x: ninja.x * viewW, y: ninja.y * viewH - 28 });
+    }
+  }
+  initScarf();
+
+  function showError(msg) {
+    errBox.style.display = 'block';
+    errBox.textContent = msg;
+  }
+
+  function clearError() {
+    errBox.style.display = 'none';
+    errBox.textContent = '';
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    cam.srcObject = null;
+    cam.style.display = 'none';
+  }
+
+  async function startCameraMode() {
+    clearError();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showError('このブラウザやURL（HTTPなど）ではカメラを使えないみたい。HTTPSのURLで開くか、「車窓デモで試す」で遊んでみて！');
+      return;
+    }
+    try {
+      stopCamera();
+      const s = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+      stream = s;
+      cam.srcObject = stream;
+      await cam.play();
+      cam.style.display = 'block';
+      beginGame('camera');
+    } catch (e) {
+      console.error(e);
+      if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) {
+        showError('カメラの許可がオフになってるみたい。Safariのアドレスバー左のアイコンからカメラを許可するか、デモモードで試してね。');
+      } else {
+        showError('カメラを起動できなかったよ（' + (e && e.name ? e.name : 'error') + '）。デモモードならすぐ試せるよ！');
+      }
+    }
+  }
+
+  function startDemoMode() {
+    clearError();
+    stopCamera();
+    beginGame('demo');
+  }
+
+  function beginGame(nextMode) {
+    mode = nextMode;
+    running = true;
+    score = 0;
+    combo = 0;
+    comboTimer = 0;
+    actionText = '';
+    actionTextTimer = 0;
+    particles = [];
+    ninja.afterimages = [];
+    ninja.x = direction === 1 ? 0.28 : 0.72;
+    ninja.y = 0.72;
+    ninja.vy = 0;
+    ninja.grounded = true;
+    ninja.jumpsLeft = 2;
+    ninja.spinAngle = 0;
+    ninja.autoJumpCooldown = 0;
+    ninja.wallKickTimer = 0;
+    smoothGroundY = 0.72;
+    initScarf();
+
+    modeBadge.textContent = mode === 'camera' ? 'AR CAMERA' : 'DEMO WINDOW';
+    btnSwitchMode.textContent = mode === 'camera' ? 'デモ切替' : 'カメラ切替';
+    scoreVal.textContent = '0';
+    comboVal.textContent = '';
+
+    startOverlay.classList.add('hidden');
+    hud.classList.add('visible');
+    bottomBar.classList.add('visible');
+
+    lastTime = performance.now();
+    if (!rafId) {
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  function backToMenu() {
+    running = false;
+    mode = 'idle';
+    stopCamera();
+    startOverlay.classList.remove('hidden');
+    hud.classList.remove('visible');
+    bottomBar.classList.remove('visible');
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function addScore(pts, label) {
+    combo += 1;
+    comboTimer = 2.6;
+    const bonus = Math.min(combo, 10);
+    score += pts * bonus;
+    scoreVal.textContent = String(score);
+    comboVal.textContent = combo >= 2 ? `${combo} COMBO!` : '';
+    if (label) {
+      actionText = label;
+      actionTextTimer = 0.75;
+    }
+  }
+
+  function spawnParticles(x, y, count, color, speedScale = 1) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (40 + Math.random() * 140) * speedScale;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd - direction * 50,
+        vy: Math.sin(ang) * spd - 35,
+        life: 0.25 + Math.random() * 0.35,
+        maxLife: 0.6,
+        size: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function triggerJump(isAuto = false, isWallKick = false) {
+    if (ninja.jumpsLeft <= 0 && !isWallKick) return;
+
+    const px = ninja.x * viewW;
+    const py = ninja.y * viewH;
+
+    if (isWallKick) {
+      ninja.vy = -1.12;
+      ninja.grounded = false;
+      ninja.jumpsLeft = 1;
+      ninja.wallKickTimer = 0.32;
+      ninja.scaleX = 0.78;
+      ninja.scaleY = 1.28;
+      spawnParticles(px + direction * 12, py - 18, 12, '#ffe066', 1.3);
+      addScore(30, '電柱キック!');
+      return;
+    }
+
+    const firstJump = ninja.grounded || ninja.jumpsLeft === 2;
+    ninja.vy = firstJump ? -1.18 : -1.04;
+    ninja.grounded = false;
+    ninja.jumpsLeft = firstJump ? 1 : 0;
+    ninja.scaleX = 0.8;
+    ninja.scaleY = 1.24;
+
+    if (firstJump) {
+      spawnParticles(px, py, 8, 'rgba(255,255,255,0.85)', 0.9);
+      if (isAuto) addScore(10, 'ヒョイッ!');
+    } else {
+      spawnParticles(px, py - 10, 10, '#ff5d78', 1.1);
+      addScore(20, '二段ジャンプ!');
+    }
+  }
+
+  // カメラフレームからエッジ・電柱・足場を検出
+  function analyzeCameraFrame() {
+    if (cam.readyState < 2 || !cam.videoWidth || !cam.videoHeight) return;
+
+    // object-fit: cover 相当で切り抜いてオフスクリーン描画
+    const vw = cam.videoWidth;
+    const vh = cam.videoHeight;
+    const screenAspect = viewW / viewH;
+    const videoAspect = vw / vh;
+    let sx = 0, sy = 0, sw = vw, sh = vh;
+    if (videoAspect > screenAspect) {
+      sw = vh * screenAspect;
+      sx = (vw - sw) * 0.5;
+    } else {
+      sh = vw / screenAspect;
+      sy = (vh - sh) * 0.5;
+    }
+
+    offCtx.drawImage(cam, sx, sy, sw, sh, 0, 0, ANALYZE_W, ANALYZE_H);
+    const img = offCtx.getImageData(0, 0, ANALYZE_W, ANALYZE_H);
+    const data = img.data;
+
+    // グレースケール化
+    const lum = new Float32Array(ANALYZE_W * ANALYZE_H);
+    for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+      lum[i] = data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114;
+    }
+
+    // 感度スライダー（高いほど小さいコントラストでも拾う）
+    const thresh = Math.max(12, 68 - sensitivity * 0.65);
+
+    const rowEdgeSum = new Float32Array(ANALYZE_H);
+    const colEdgeSum = new Float32Array(ANALYZE_W);
+    edgePoints = [];
+
+    for (let y = 1; y < ANALYZE_H - 1; y++) {
+      for (let x = 1; x < ANALYZE_W - 1; x++) {
+        const idx = y * ANALYZE_W + x;
+        const gx = Math.abs(lum[idx + 1] - lum[idx - 1]);
+        const gy = Math.abs(lum[idx + ANALYZE_W] - lum[idx - ANALYZE_W]);
+
+        if (gy > thresh && gy > gx * 1.15) {
+          rowEdgeSum[y] += gy;
+          if (x % 4 === 0 && y > ANALYZE_H * 0.28 && y < ANALYZE_H * 0.88) {
+            edgePoints.push({ x: x / ANALYZE_W, y: y / ANALYZE_H, type: 'h' });
+          }
+        }
+        if (gx > thresh && gx > gy * 1.15) {
+          colEdgeSum[x] += gx;
+          if (y % 4 === 0 && y > ANALYZE_H * 0.14 && y < ANALYZE_H * 0.86) {
+            edgePoints.push({ x: x / ANALYZE_W, y: y / ANALYZE_H, type: 'v' });
+          }
+        }
+      }
+    }
+
+    // 1. 横ライン（ガードレール・机のフチ・窓枠など）から足場を探す
+    const minGroundRow = Math.floor(ANALYZE_H * 0.42);
+    const maxGroundRow = Math.floor(ANALYZE_H * 0.82);
+    let bestRow = Math.floor(ANALYZE_H * 0.72);
+    let bestRowScore = 0;
+    const ledges = [];
+
+    for (let y = minGroundRow; y <= maxGroundRow; y++) {
+      const s = rowEdgeSum[y] / ANALYZE_W;
+      // 画面下寄り（72%付近）に少し重みを持たせて安定させる
+      const weight = 1.0 - Math.abs(y / ANALYZE_H - 0.68) * 0.35;
+      const weighted = s * weight;
+      if (weighted > bestRowScore) {
+        bestRowScore = weighted;
+        bestRow = y;
+      }
+      if (s > thresh * 0.28) {
+        ledges.push({ yNorm: y / ANALYZE_H, strength: Math.min(1, s / (thresh * 1.1)) });
+      }
+    }
+
+    if (bestRowScore > thresh * 0.24) {
+      detectedGroundY = bestRow / ANALYZE_H;
+    } else {
+      detectedGroundY = 0.72;
+    }
+    detectedLedges = ledges.sort((a, b) => b.strength - a.strength).slice(0, 6);
+
+    // 2. 縦ライン（電柱・柱・標識）を検出
+    const poles = [];
+    const poleMinStrength = thresh * 0.32;
+    let x = 2;
+    while (x < ANALYZE_W - 2) {
+      const colStr = colEdgeSum[x] / ANALYZE_H;
+      if (colStr > poleMinStrength) {
+        let peakX = x;
+        let peakStr = colStr;
+        let endX = x;
+        while (endX < ANALYZE_W - 2 && colEdgeSum[endX] / ANALYZE_H > poleMinStrength * 0.75) {
+          const cs = colEdgeSum[endX] / ANALYZE_H;
+          if (cs > peakStr) {
+            peakStr = cs;
+            peakX = endX;
+          }
+          endX++;
+        }
+        const width = endX - x;
+        if (width >= 1 && width <= 16) {
+          poles.push({
+            xNorm: peakX / ANALYZE_W,
+            widthNorm: Math.max(0.012, width / ANALYZE_W),
+            strength: Math.min(1, peakStr / (thresh * 1.15))
+          });
+        }
+        x = endX + 3;
+      } else {
+        x++;
+      }
+    }
+    detectedPoles = poles.sort((a, b) => b.strength - a.strength).slice(0, 8);
+  }
+
+  // デモ用の車窓背景＋検出シミュレーション
+  function updateAndDrawDemo(dt) {
+    const speed = 0.42;
+    demoScroll += dt * speed * direction;
+
+    // 夕焼けグラデーション空
+    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+    sky.addColorStop(0, '#1e2749');
+    sky.addColorStop(0.45, '#56396b');
+    sky.addColorStop(0.7, '#d96b68');
+    sky.addColorStop(0.84, '#f7b267');
+    sky.addColorStop(1, '#1a2030');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // 太陽
+    const sunX = viewW * 0.72;
+    const sunY = viewH * 0.56;
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, viewW * 0.25);
+    sunGrad.addColorStop(0, 'rgba(255, 244, 214, 0.95)');
+    sunGrad.addColorStop(0.3, 'rgba(255, 190, 120, 0.42)');
+    sunGrad.addColorStop(1, 'rgba(255, 120, 90, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // 遠くの山
+    ctx.fillStyle = '#33294a';
+    ctx.beginPath();
+    ctx.moveTo(0, viewH);
+    for (let i = 0; i <= 12; i++) {
+      const mx = (i / 12) * viewW;
+      const wave = Math.sin(i * 0.9 + demoScroll * 0.6) * 28 + Math.cos(i * 1.7) * 16;
+      ctx.lineTo(mx, viewH * 0.66 + wave);
+    }
+    ctx.lineTo(viewW, viewH);
+    ctx.closePath();
+    ctx.fill();
+
+    // 建物シルエット
+    const groundY = viewH * 0.73;
+    ctx.fillStyle = '#201e33';
+    for (const b of demoBuildings) {
+      let bx = ((b.x - demoScroll * 0.45) % 1.44 + 1.44) % 1.44 - 0.2;
+      const rx = bx * viewW;
+      const rw = b.w * viewW;
+      const rh = b.h * viewH;
+      ctx.fillRect(rx, groundY - rh, rw, rh);
+      // 窓の明かり
+      ctx.fillStyle = b.tone === 0 ? 'rgba(255, 224, 150, 0.55)' : 'rgba(255, 196, 120, 0.32)';
+      for (let wy = groundY - rh + 12; wy < groundY - 12; wy += 16) {
+        for (let wx = rx + 6; wx < rx + rw - 8; wx += 12) {
+          if ((Math.floor(wx + wy) % 3) === 0) {
+            ctx.fillRect(wx, wy, 5, 7);
+          }
+        }
+      }
+      ctx.fillStyle = '#201e33';
+    }
+
+    // 電線
+    ctx.strokeStyle = 'rgba(18, 16, 28, 0.7)';
+    ctx.lineWidth = 2;
+    for (let row = 0; row < 2; row++) {
+      ctx.beginPath();
+      const baseY = viewH * (0.28 + row * 0.055);
+      for (let sx = 0; sx <= viewW; sx += 16) {
+        const sag = Math.sin((sx / viewW + demoScroll * 1.1) * Math.PI * 3.5) * 14;
+        if (sx === 0) ctx.moveTo(sx, baseY + sag);
+        else ctx.lineTo(sx, baseY + sag);
+      }
+      ctx.stroke();
+    }
+
+    // 電柱
+    detectedPoles = [];
+    for (const p of demoPoles) {
+      p.x -= dt * 0.62 * direction;
+      if (direction === 1 && p.x < -0.1) {
+        p.x = 1.12 + Math.random() * 0.12;
+        p.passed = false;
+      } else if (direction === -1 && p.x > 1.12) {
+        p.x = -0.1 - Math.random() * 0.12;
+        p.passed = false;
+      }
+      const px = p.x * viewW;
+      const pw = Math.max(10, p.width * viewW);
+
+      ctx.fillStyle = '#12131f';
+      ctx.fillRect(px - pw / 2, viewH * 0.16, pw, viewH * 0.84);
+      if (p.hasCrossarm) {
+        ctx.fillRect(px - pw * 2.4, viewH * 0.25, pw * 4.8, 7);
+        ctx.fillRect(px - pw * 1.7, viewH * 0.31, pw * 3.4, 5);
+      }
+      // 反射ハイライト
+      ctx.fillStyle = 'rgba(255, 190, 140, 0.22)';
+      ctx.fillRect(px + pw * 0.18, viewH * 0.16, Math.max(2, pw * 0.22), viewH * 0.84);
+
+      detectedPoles.push({
+        xNorm: p.x,
+        widthNorm: pw / viewW,
+        strength: 0.92
+      });
+    }
+
+    // ガードレール（足場）
+    detectedGroundY = 0.725;
+    detectedLedges = [{ yNorm: 0.725, strength: 0.95 }];
+
+    ctx.fillStyle = '#151826';
+    ctx.fillRect(0, groundY + 18, viewW, viewH - groundY);
+
+    ctx.fillStyle = '#d8dee9';
+    ctx.fillRect(0, groundY - 4, viewW, 10);
+    ctx.fillStyle = '#9aa5b8';
+    ctx.fillRect(0, groundY + 6, viewW, 6);
+
+    // ガードレール支柱
+    const postSpacing = 68;
+    const offset = ((-demoScroll * viewW * 1.45) % postSpacing + postSpacing) % postSpacing;
+    ctx.fillStyle = '#5c6678';
+    for (let sx = offset - postSpacing; sx < viewW + postSpacing; sx += postSpacing) {
+      ctx.fillRect(sx, groundY + 10, 7, 26);
+    }
+
+    // 道路の白線
+    const dashW = 48;
+    const dashGap = 44;
+    const dashCycle = dashW + dashGap;
+    const dashOff = ((-demoScroll * viewW * 2.1) % dashCycle + dashCycle) % dashCycle;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    for (let sx = dashOff - dashCycle; sx < viewW + dashCycle; sx += dashCycle) {
+      ctx.fillRect(sx, groundY + 62, dashW, 5);
+    }
+  }
+
+  // 検出結果オーバーレイ描画
+  function drawDetectionOverlay() {
+    if (!showOverlay) return;
+
+    // カメラ時のエッジ点
+    if (mode === 'camera') {
+      for (const pt of edgePoints) {
+        ctx.fillStyle = pt.type === 'v' ? 'rgba(255, 214, 70, 0.48)' : 'rgba(80, 230, 255, 0.45)';
+        ctx.fillRect(pt.x * viewW, pt.y * viewH, 3, 3);
+      }
+    }
+
+    // 検出された足場ライン（シアン）
+    const gy = smoothGroundY * viewH;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(viewW, gy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 検出された電柱マーカー（イエロー）
+    for (const p of detectedPoles) {
+      const px = p.xNorm * viewW;
+      const pw = Math.max(8, p.widthNorm * viewW);
+      ctx.fillStyle = 'rgba(255, 214, 70, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 214, 70, 0.78)';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(px - pw / 2, viewH * 0.18, pw, gy - viewH * 0.18 + 20);
+      ctx.strokeRect(px - pw / 2, viewH * 0.18, pw, gy - viewH * 0.18 + 20);
+    }
+    ctx.restore();
+  }
+
+  // 忍者更新
+  function updateNinja(dt) {
+    // 足場Yを滑らかに追従
+    const targetGround = Math.max(0.45, Math.min(0.82, detectedGroundY));
+    smoothGroundY += (targetGround - smoothGroundY) * Math.min(1, dt * 6.5);
+
+    ninja.x += ((direction === 1 ? 0.28 : 0.72) - ninja.x) * Math.min(1, dt * 5);
+
+    if (ninja.autoJumpCooldown > 0) ninja.autoJumpCooldown -= dt;
+    if (ninja.wallKickTimer > 0) ninja.wallKickTimer -= dt;
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) {
+        combo = 0;
+        comboVal.textContent = '';
+      }
+    }
+    if (actionTextTimer > 0) actionTextTimer -= dt;
+
+    // 自動回避：前方の電柱を検知したらジャンプ／壁蹴り
+    if (autoRun && ninja.autoJumpCooldown <= 0) {
+      for (const p of detectedPoles) {
+        const dist = (p.xNorm - ninja.x) * direction;
+        if (dist > 0.03 && dist < 0.13 && p.strength > 0.45) {
+          if (ninja.grounded) {
+            triggerJump(true, false);
+            ninja.autoJumpCooldown = 0.42;
+          } else if (dist > 0.02 && dist < 0.075 && ninja.wallKickTimer <= 0) {
+            triggerJump(true, true);
+            ninja.autoJumpCooldown = 0.36;
+          }
+          break;
+        }
+      }
+    }
+
+    // 重力＆移動
+    const gravity = 3.2;
+    ninja.vy += gravity * dt;
+    ninja.y += ninja.vy * dt;
+
+    if (ninja.y >= smoothGroundY) {
+      if (!ninja.grounded && ninja.vy > 0.25) {
+        ninja.scaleX = 1.24;
+        ninja.scaleY = 0.78;
+        spawnParticles(ninja.x * viewW, smoothGroundY * viewH, 6, 'rgba(255,255,255,0.7)', 0.65);
+      }
+      ninja.y = smoothGroundY;
+      ninja.vy = 0;
+      ninja.grounded = true;
+      ninja.jumpsLeft = 2;
+      ninja.spinAngle = 0;
+    } else {
+      ninja.grounded = false;
+      ninja.spinAngle += dt * 11 * direction;
+    }
+
+    // スカッシュ復帰
+    ninja.scaleX += (1 - ninja.scaleX) * Math.min(1, dt * 12);
+    ninja.scaleY += (1 - ninja.scaleY) * Math.min(1, dt * 12);
+
+    // 走りサイクル
+    ninja.runCycle += dt * (ninja.grounded ? 18 : 6);
+
+    // 残像
+    if (!ninja.grounded || ninja.wallKickTimer > 0) {
+      ninja.afterimages.push({
+        x: ninja.x * viewW,
+        y: ninja.y * viewH,
+        alpha: 0.42,
+        angle: ninja.spinAngle
+      });
+      if (ninja.afterimages.length > 6) ninja.afterimages.shift();
+    }
+    for (let i = ninja.afterimages.length - 1; i >= 0; i--) {
+      ninja.afterimages[i].alpha -= dt * 2.2;
+      ninja.afterimages[i].x -= direction * dt * 120;
+      if (ninja.afterimages[i].alpha <= 0) ninja.afterimages.splice(i, 1);
+    }
+
+    // 赤いマフラー（物理っぽく風になびく）
+    const anchorX = ninja.x * viewW - direction * 2;
+    const anchorY = ninja.y * viewH - 36;
+    if (ninja.scarf.length > 0) {
+      ninja.scarf[0].x = anchorX;
+      ninja.scarf[0].y = anchorY;
+      for (let i = 1; i < ninja.scarf.length; i++) {
+        const prev = ninja.scarf[i - 1];
+        const cur = ninja.scarf[i];
+        const targetX = prev.x - direction * 9.5;
+        const wave = Math.sin(performance.now() * 0.02 + i * 0.9) * 3.8;
+        const targetY = prev.y + wave + (ninja.vy * 4);
+        cur.x += (targetX - cur.x) * Math.min(1, dt * 26);
+        cur.y += (targetY - cur.y) * Math.min(1, dt * 18);
+      }
+    }
+
+    // パーティクル更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 240 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  // 忍者描画
+  function drawNinja() {
+    const px = ninja.x * viewW;
+    const py = ninja.y * viewH;
+
+    // 残像
+    for (const ai of ninja.afterimages) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ai.alpha * 0.45);
+      ctx.translate(ai.x, ai.y - 24);
+      ctx.rotate(ai.angle);
+      ctx.fillStyle = '#ff3b5c';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 足元の影
+    const groundDist = Math.max(0, (smoothGroundY - ninja.y) * viewH);
+    const shadowScale = Math.max(0.25, 1 - groundDist / 190);
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.38 * shadowScale})`;
+    ctx.beginPath();
+    ctx.ellipse(px, smoothGroundY * viewH + 3, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 赤いマフラー（本体より後ろに描く）
+    if (ninja.scarf.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = '#ff2f55';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < ninja.scarf.length - 1; i++) {
+        ctx.lineWidth = Math.max(2, 9 - i * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(ninja.scarf[i].x, ninja.scarf[i].y);
+        ctx.lineTo(ninja.scarf[i + 1].x, ninja.scarf[i + 1].y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(direction * ninja.scaleX, ninja.scaleY);
+
+    if (!ninja.grounded) {
+      // 空中前転ジャンプ
+      ctx.translate(0, -24);
+      ctx.rotate(ninja.spinAngle * direction);
+      ctx.translate(0, 24);
+    }
+
+    // 脚
+    const stride = ninja.grounded ? Math.sin(ninja.runCycle) : 0.65;
+    ctx.strokeStyle = '#111622';
+    ctx.lineWidth = 7.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 奥の脚
+    ctx.beginPath();
+    ctx.moveTo(-2, -18);
+    ctx.lineTo(-2 - stride * 12, -9);
+    ctx.lineTo(-6 - stride * 18, -1);
+    ctx.stroke();
+
+    // 手前の脚
+    ctx.beginPath();
+    ctx.moveTo(2, -18);
+    ctx.lineTo(2 + stride * 13, -9);
+    ctx.lineTo(-2 + stride * 18, -1);
+    ctx.stroke();
+
+    // 胴体（前傾姿勢で疾走感）
+    ctx.save();
+    ctx.translate(0, -18);
+    ctx.rotate(0.28);
+    ctx.fillStyle = '#121828';
+    ctx.beginPath();
+    ctx.roundRect(-8, -22, 16, 24, 7);
+    ctx.fill();
+
+    // 腕（後ろに引く忍者走り！）
+    ctx.strokeStyle = '#121828';
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(-2, -17);
+    ctx.lineTo(-18, -8);
+    ctx.stroke();
+
+    // 頭
+    ctx.fillStyle = '#121828';
+    ctx.beginPath();
+    ctx.arc(1, -30, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 鉢巻き（赤）
+    ctx.fillStyle = '#ff2f55';
+    ctx.fillRect(-10, -35, 22, 5);
+
+    // キリッとした目
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(6.5, -29, 3.2, 1.8, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+
+    // パーティクル描画
+    for (const pt of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // アクションテキスト
+    if (actionTextTimer > 0 && actionText) {
+      ctx.save();
+      const alpha = Math.min(1, actionTextTimer * 2);
+      ctx.globalAlpha = alpha;
+      ctx.font = '900 18px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      const ty = py - 68 - (0.75 - actionTextTimer) * 28;
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(actionText, px, ty);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText(actionText, px, ty);
+      ctx.restore();
+    }
+  }
+
+  let frameCounter = 0;
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    frameCounter++;
+
+    ctx.clearRect(0, 0, viewW, viewH);
+
+    if (mode === 'camera') {
+      // 2フレームに1回エッジ解析（軽くてバッテリーに優しい）
+      if (frameCounter % 2 === 0) {
+        analyzeCameraFrame();
+      }
+    } else if (mode === 'demo') {
+      updateAndDrawDemo(dt);
+    }
+
+    drawDetectionOverlay();
+    updateNinja(dt);
+    drawNinja();
+
+    rafId = requestAnimationFrame(loop);
+  }
+
+  // イベント
+  btnCamera.addEventListener('click', startCameraMode);
+  btnDemo.addEventListener('click', startDemoMode);
+  btnBack.addEventListener('click', backToMenu);
+
+  btnSwitchMode.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (mode === 'camera') startDemoMode();
+    else startCameraMode();
+  });
+
+  btnAuto.addEventListener('click', (e) => {
+    e.stopPropagation();
+    autoRun = !autoRun;
+    btnAuto.classList.toggle('on', autoRun);
+    btnAuto.textContent = autoRun ? '自動回避 ON' : '自動回避 OFF';
+    tapHint.textContent = autoRun
+      ? '画面タップでジャンプ / 2段ジャンプ（自動回避も稼働中）'
+      : '手動モード：画面タップでジャンプ / 2段ジャンプ';
+  });
+
+  btnDir.addEventListener('click', (e) => {
+    e.stopPropagation();
+    direction *= -1;
+    btnDir.textContent = direction === 1 ? '進行 →' : '← 進行';
+  });
+
+  btnOverlay.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showOverlay = !showOverlay;
+    btnOverlay.classList.toggle('on', showOverlay);
+    btnOverlay.textContent = showOverlay ? '検出ライン ON' : '検出ライン OFF';
+  });
+
+  btnPanel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    panelOpen = !panelOpen;
+    controlsPanel.style.display = panelOpen ? 'flex' : 'none';
+    btnPanel.classList.toggle('active', panelOpen);
+  });
+
+  sensitivitySlider.addEventListener('input', (e) => {
+    sensitivity = Number(e.target.value);
+    sensVal.textContent = String(sensitivity);
+  });
+
+  // 画面タップでジャンプ
+  canvas.addEventListener('pointerdown', () => {
+    if (!running) return;
+    triggerJump(false, false);
+  });
+})();
+</script>
+</body>
+</html>
