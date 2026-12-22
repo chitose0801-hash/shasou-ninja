@@ -201,7 +201,7 @@
     -webkit-backdrop-filter: blur(10px);
     border-radius: 14px;
     padding: 8px 13px;
-    min-width: 118px;
+    min-width: 126px;
   }
 
   .score-label {
@@ -279,8 +279,8 @@
     text-align: center;
     font-size: 11px;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.78);
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+    color: rgba(255, 255, 255, 0.82);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
   }
 
   .controls-panel {
@@ -351,8 +351,7 @@
   <div class="logo-badge">🥷 REALTIME AR RUNNER</div>
   <h1 class="title">車窓忍者</h1>
   <p class="subtitle">
-    カメラに映した電柱やガードレール、窓枠や机のフチをリアルタイムで検出して、忍者が自動で走って飛び越えるよ！<br>
-    画面タップでジャンプ（2段ジャンプOK）！
+    基本は爆速のナルト走り！障害物がある時だけジャンプして、地面が途切れたら周りの物に糸を伸ばしてスイング移動するよ！
   </p>
   <div class="btn-stack">
     <button id="btnCamera" class="btn-primary" type="button">📷 カメラで遊ぶ</button>
@@ -373,17 +372,17 @@
     <div class="combo-val" id="comboVal"></div>
   </div>
   <div class="hud-right">
-    <button id="btnPanel" class="icon-btn" type="button">⚙ 設定</button>
+    <button id="btnPanel" class="icon-btn active" type="button">⚙ 設定</button>
     <button id="btnBack" class="icon-btn" type="button">← 戻る</button>
   </div>
 </div>
 
 <!-- 下部コントロール -->
 <div id="bottomBar">
-  <div class="tap-hint" id="tapHint">画面タップでジャンプ / 2段ジャンプ</div>
+  <div class="tap-hint" id="tapHint">タップでジャンプ / 空中で糸スイング</div>
   <div class="controls-panel" id="controlsPanel">
     <div class="controls-row">
-      <button id="btnAuto" class="ctrl-btn on" type="button">自動回避 ON</button>
+      <button id="btnAuto" class="ctrl-btn on" type="button">自動アクション ON</button>
       <button id="btnDir" class="ctrl-btn" type="button">進行 →</button>
       <button id="btnOverlay" class="ctrl-btn on" type="button">検出ライン ON</button>
       <button id="btnSwitchMode" class="ctrl-btn" type="button">デモ切替</button>
@@ -445,7 +444,7 @@
   let lastTime = 0;
 
   let autoRun = true;
-  let direction = 1; // 1: 右へ進む（景色が左に流れる）, -1: 左へ進む
+  let direction = 1; // 1: 右へ進む, -1: 左へ進む
   let showOverlay = true;
   let sensitivity = 42;
   let panelOpen = true;
@@ -457,41 +456,65 @@
   let actionTextTimer = 0;
   let demoScroll = 0;
 
+  // 画面内の安全エリア（あまり画面外に行かない）
+  const SAFE_MIN_X = 0.14;
+  const SAFE_MAX_X = 0.86;
+  const SAFE_MIN_Y = 0.22;
+  const SAFE_MAX_Y = 0.84;
+
   // 検出結果
-  let detectedGroundY = 0.72; // 正規化 0..1
+  let hasGround = true;
+  let detectedGroundY = 0.72;
   let smoothGroundY = 0.72;
-  let detectedPoles = []; // { xNorm, strength, topNorm, bottomNorm }
-  let detectedLedges = []; // { yNorm, strength }
-  let edgePoints = []; // 可視化用 { x, y, type }
+  let detectedPoles = []; // { xNorm, widthNorm, strength }
+  let detectedAnchors = []; // 糸を伸ばせる高所の物 { xNorm, yNorm, strength }
+  let edgePoints = [];
+
+  // スピード線（疾走感！）
+  const speedLines = [];
+  for (let i = 0; i < 20; i++) {
+    speedLines.push({
+      x: Math.random(),
+      y: 0.12 + Math.random() * 0.76,
+      len: 0.06 + Math.random() * 0.14,
+      speed: 1.5 + Math.random() * 2.2,
+      alpha: 0.12 + Math.random() * 0.26
+    });
+  }
 
   // 忍者状態
   const ninja = {
     x: 0.28,
     y: 0.72,
+    vx: 0,
     vy: 0,
     grounded: true,
     jumpsLeft: 2,
     runCycle: 0,
-    spinAngle: 0,
-    wallKickTimer: 0,
+    state: 'run', // 'run' | 'jump' | 'swing'
     autoJumpCooldown: 0,
+    swingCooldown: 0,
     scaleY: 1,
     scaleX: 1,
+    // スパイダーマン風の糸スイング
+    swingActive: false,
+    swingAnchorX: 0.5,
+    swingAnchorY: 0.28,
+    swingTimer: 0,
+    swingMaxTimer: 0.72,
     scarf: [],
     afterimages: []
   };
 
-  // パーティクル
   let particles = [];
 
-  // デモ用の電柱＆背景
+  // デモ用の電柱・背景・途切れるガードレール
   const demoPoles = [];
   for (let i = 0; i < 6; i++) {
     demoPoles.push({
-      x: i * 0.28 + Math.random() * 0.08,
+      x: i * 0.30 + Math.random() * 0.07,
       width: 0.018 + Math.random() * 0.008,
-      hasCrossarm: i % 2 === 0,
-      passed: false
+      hasCrossarm: i % 2 === 0
     });
   }
   const demoBuildings = [];
@@ -503,6 +526,11 @@
       tone: Math.floor(Math.random() * 3)
     });
   }
+  // 地面（ガードレール）が途切れる区間を作って糸スイングを体感できる
+  const demoGaps = [
+    { start: 0.55, width: 0.32 },
+    { start: 1.45, width: 0.30 }
+  ];
 
   function resize() {
     viewW = window.innerWidth;
@@ -519,11 +547,15 @@
 
   function initScarf() {
     ninja.scarf = [];
-    for (let i = 0; i < 10; i++) {
-      ninja.scarf.push({ x: ninja.x * viewW, y: ninja.y * viewH - 28 });
+    for (let i = 0; i < 14; i++) {
+      ninja.scarf.push({ x: ninja.x * viewW, y: ninja.y * viewH - 34 });
     }
   }
   initScarf();
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
 
   function showError(msg) {
     errBox.style.display = 'block';
@@ -593,13 +625,17 @@
     ninja.afterimages = [];
     ninja.x = direction === 1 ? 0.28 : 0.72;
     ninja.y = 0.72;
+    ninja.vx = 0;
     ninja.vy = 0;
     ninja.grounded = true;
     ninja.jumpsLeft = 2;
-    ninja.spinAngle = 0;
+    ninja.state = 'run';
+    ninja.swingActive = false;
+    ninja.swingTimer = 0;
     ninja.autoJumpCooldown = 0;
-    ninja.wallKickTimer = 0;
+    ninja.swingCooldown = 0;
     smoothGroundY = 0.72;
+    hasGround = true;
     initScarf();
 
     modeBadge.textContent = mode === 'camera' ? 'AR CAMERA' : 'DEMO WINDOW';
@@ -632,72 +668,139 @@
 
   function addScore(pts, label) {
     combo += 1;
-    comboTimer = 2.6;
+    comboTimer = 2.8;
     const bonus = Math.min(combo, 10);
     score += pts * bonus;
     scoreVal.textContent = String(score);
     comboVal.textContent = combo >= 2 ? `${combo} COMBO!` : '';
     if (label) {
       actionText = label;
-      actionTextTimer = 0.75;
+      actionTextTimer = 0.7;
     }
   }
 
   function spawnParticles(x, y, count, color, speedScale = 1) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = (40 + Math.random() * 140) * speedScale;
+      const spd = (45 + Math.random() * 145) * speedScale;
       particles.push({
         x, y,
-        vx: Math.cos(ang) * spd - direction * 50,
-        vy: Math.sin(ang) * spd - 35,
-        life: 0.25 + Math.random() * 0.35,
-        maxLife: 0.6,
-        size: 2 + Math.random() * 3.5,
+        vx: Math.cos(ang) * spd - direction * 90,
+        vy: Math.sin(ang) * spd - 30,
+        life: 0.2 + Math.random() * 0.3,
+        maxLife: 0.5,
+        size: 1.8 + Math.random() * 3.0,
         color
       });
     }
   }
 
-  function triggerJump(isAuto = false, isWallKick = false) {
-    if (ninja.jumpsLeft <= 0 && !isWallKick) return;
+  // 糸を伸ばす先のアンカー候補を探す
+  function findBestWebAnchor() {
+    let best = null;
+    let bestScore = -1;
+
+    // 1. 検出された電柱の上部
+    for (const p of detectedPoles) {
+      const ahead = (p.xNorm - ninja.x) * direction;
+      if (ahead > -0.05 && ahead < 0.48) {
+        const scoreA = p.strength * 1.3 - Math.abs(ahead - 0.18) * 1.2;
+        if (scoreA > bestScore) {
+          bestScore = scoreA;
+          best = {
+            xNorm: clamp(p.xNorm, SAFE_MIN_X, SAFE_MAX_X),
+            yNorm: clamp(0.24 + (1 - p.strength) * 0.12, SAFE_MIN_Y, 0.44)
+          };
+        }
+      }
+    }
+
+    // 2. 検出された高所のエッジ点（窓枠・建物・街灯）
+    for (const a of detectedAnchors) {
+      const ahead = (a.xNorm - ninja.x) * direction;
+      if (ahead > -0.04 && ahead < 0.52) {
+        const scoreA = a.strength - Math.abs(ahead - 0.2) * 1.1;
+        if (scoreA > bestScore) {
+          bestScore = scoreA;
+          best = {
+            xNorm: clamp(a.xNorm, SAFE_MIN_X, SAFE_MAX_X),
+            yNorm: clamp(a.yNorm, SAFE_MIN_Y, 0.48)
+          };
+        }
+      }
+    }
+
+    // 3. 近くに何もなければ画面上端寄りの仮アンカー（画面外に行かないよう内側）
+    if (!best) {
+      best = {
+        xNorm: clamp(ninja.x + direction * 0.18, SAFE_MIN_X + 0.04, SAFE_MAX_X - 0.04),
+        yNorm: 0.26
+      };
+    }
+    return best;
+  }
+
+  function startWebSwing(isAuto = false) {
+    const anchor = findBestWebAnchor();
+    ninja.swingActive = true;
+    ninja.grounded = false;
+    ninja.state = 'swing';
+    ninja.swingAnchorX = anchor.xNorm;
+    ninja.swingAnchorY = anchor.yNorm;
+    ninja.swingTimer = 0;
+    ninja.swingMaxTimer = 0.62;
+    ninja.swingCooldown = 0.85;
+    ninja.vy = -0.35;
+    ninja.scaleX = 0.88;
+    ninja.scaleY = 1.16;
+
+    const ax = anchor.xNorm * viewW;
+    const ay = anchor.yNorm * viewH;
+    spawnParticles(ax, ay, 10, '#e6f7ff', 1.1);
+    addScore(25, isAuto ? '糸スイング!' : 'ウェブ!');
+  }
+
+  function releaseWebSwing() {
+    ninja.swingActive = false;
+    ninja.state = 'jump';
+    ninja.vy = -0.45;
+    ninja.vx = direction * 0.14;
+    ninja.jumpsLeft = 1;
+  }
+
+  function triggerJump(isAuto = false) {
+    if (ninja.swingActive) {
+      releaseWebSwing();
+      return;
+    }
+    if (ninja.jumpsLeft <= 0) return;
 
     const px = ninja.x * viewW;
     const py = ninja.y * viewH;
 
-    if (isWallKick) {
-      ninja.vy = -1.12;
-      ninja.grounded = false;
-      ninja.jumpsLeft = 1;
-      ninja.wallKickTimer = 0.32;
-      ninja.scaleX = 0.78;
-      ninja.scaleY = 1.28;
-      spawnParticles(px + direction * 12, py - 18, 12, '#ffe066', 1.3);
-      addScore(30, '電柱キック!');
-      return;
-    }
-
     const firstJump = ninja.grounded || ninja.jumpsLeft === 2;
-    ninja.vy = firstJump ? -1.18 : -1.04;
+    // シャープで低く速いジャンプ（画面外に飛ばないように抑える）
+    ninja.vy = firstJump ? -1.08 : -0.88;
+    ninja.vx = direction * 0.08;
     ninja.grounded = false;
+    ninja.state = 'jump';
     ninja.jumpsLeft = firstJump ? 1 : 0;
-    ninja.scaleX = 0.8;
-    ninja.scaleY = 1.24;
+    ninja.scaleX = 0.84;
+    ninja.scaleY = 1.18;
 
     if (firstJump) {
-      spawnParticles(px, py, 8, 'rgba(255,255,255,0.85)', 0.9);
+      spawnParticles(px, py, 7, 'rgba(255,255,255,0.85)', 0.9);
       if (isAuto) addScore(10, 'ヒョイッ!');
     } else {
-      spawnParticles(px, py - 10, 10, '#ff5d78', 1.1);
+      spawnParticles(px, py - 10, 9, '#ff5d78', 1.1);
       addScore(20, '二段ジャンプ!');
     }
   }
 
-  // カメラフレームからエッジ・電柱・足場を検出
+  // カメラフレームからエッジ・電柱・足場・糸アンカーを検出
   function analyzeCameraFrame() {
     if (cam.readyState < 2 || !cam.videoWidth || !cam.videoHeight) return;
 
-    // object-fit: cover 相当で切り抜いてオフスクリーン描画
     const vw = cam.videoWidth;
     const vh = cam.videoHeight;
     const screenAspect = viewW / viewH;
@@ -715,18 +818,23 @@
     const img = offCtx.getImageData(0, 0, ANALYZE_W, ANALYZE_H);
     const data = img.data;
 
-    // グレースケール化
     const lum = new Float32Array(ANALYZE_W * ANALYZE_H);
     for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
       lum[i] = data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114;
     }
 
-    // 感度スライダー（高いほど小さいコントラストでも拾う）
     const thresh = Math.max(12, 68 - sensitivity * 0.65);
 
     const rowEdgeSum = new Float32Array(ANALYZE_H);
     const colEdgeSum = new Float32Array(ANALYZE_W);
     edgePoints = [];
+    const anchors = [];
+
+    // 忍者の足元周辺に横エッジ（地面）がちゃんとあるか見る用
+    let footZoneGroundSum = 0;
+    let footZoneSamples = 0;
+    const footMinX = Math.floor(clamp((ninja.x - 0.18) * ANALYZE_W, 2, ANALYZE_W - 3));
+    const footMaxX = Math.floor(clamp((ninja.x + 0.22) * ANALYZE_W, 3, ANALYZE_W - 2));
 
     for (let y = 1; y < ANALYZE_H - 1; y++) {
       for (let x = 1; x < ANALYZE_W - 1; x++) {
@@ -736,6 +844,10 @@
 
         if (gy > thresh && gy > gx * 1.15) {
           rowEdgeSum[y] += gy;
+          if (x >= footMinX && x <= footMaxX && y >= Math.floor(ANALYZE_H * 0.48) && y <= Math.floor(ANALYZE_H * 0.84)) {
+            footZoneGroundSum += gy;
+            footZoneSamples++;
+          }
           if (x % 4 === 0 && y > ANALYZE_H * 0.28 && y < ANALYZE_H * 0.88) {
             edgePoints.push({ x: x / ANALYZE_W, y: y / ANALYZE_H, type: 'h' });
           }
@@ -745,39 +857,40 @@
           if (y % 4 === 0 && y > ANALYZE_H * 0.14 && y < ANALYZE_H * 0.86) {
             edgePoints.push({ x: x / ANALYZE_W, y: y / ANALYZE_H, type: 'v' });
           }
+          // 高所の強いエッジは糸のアンカー候補
+          if (y > ANALYZE_H * 0.16 && y < ANALYZE_H * 0.46 && gx > thresh * 1.65 && x % 6 === 0 && y % 6 === 0) {
+            anchors.push({ xNorm: x / ANALYZE_W, yNorm: y / ANALYZE_H, strength: Math.min(1, gx / (thresh * 2.5)) });
+          }
         }
       }
     }
 
-    // 1. 横ライン（ガードレール・机のフチ・窓枠など）から足場を探す
-    const minGroundRow = Math.floor(ANALYZE_H * 0.42);
+    // 1. 横ライン（足場）
+    const minGroundRow = Math.floor(ANALYZE_H * 0.46);
     const maxGroundRow = Math.floor(ANALYZE_H * 0.82);
     let bestRow = Math.floor(ANALYZE_H * 0.72);
     let bestRowScore = 0;
-    const ledges = [];
 
     for (let y = minGroundRow; y <= maxGroundRow; y++) {
       const s = rowEdgeSum[y] / ANALYZE_W;
-      // 画面下寄り（72%付近）に少し重みを持たせて安定させる
-      const weight = 1.0 - Math.abs(y / ANALYZE_H - 0.68) * 0.35;
+      const weight = 1.0 - Math.abs(y / ANALYZE_H - 0.70) * 0.35;
       const weighted = s * weight;
       if (weighted > bestRowScore) {
         bestRowScore = weighted;
         bestRow = y;
       }
-      if (s > thresh * 0.28) {
-        ledges.push({ yNorm: y / ANALYZE_H, strength: Math.min(1, s / (thresh * 1.1)) });
-      }
     }
 
-    if (bestRowScore > thresh * 0.24) {
-      detectedGroundY = bestRow / ANALYZE_H;
+    // 足元ゾーンに十分な横ラインがない時は「地面なし」と判定 → スパイダーマン糸スイング！
+    const footStrength = footZoneGroundSum / Math.max(1, (footMaxX - footMinX));
+    if (bestRowScore > thresh * 0.24 && footStrength > thresh * 0.18) {
+      hasGround = true;
+      detectedGroundY = clamp(bestRow / ANALYZE_H, 0.48, 0.81);
     } else {
-      detectedGroundY = 0.72;
+      hasGround = false;
     }
-    detectedLedges = ledges.sort((a, b) => b.strength - a.strength).slice(0, 6);
 
-    // 2. 縦ライン（電柱・柱・標識）を検出
+    // 2. 縦ライン（電柱・柱・標識）
     const poles = [];
     const poleMinStrength = thresh * 0.32;
     let x = 2;
@@ -809,20 +922,21 @@
       }
     }
     detectedPoles = poles.sort((a, b) => b.strength - a.strength).slice(0, 8);
+    detectedAnchors = anchors.sort((a, b) => b.strength - a.strength).slice(0, 10);
   }
 
-  // デモ用の車窓背景＋検出シミュレーション
+  // デモ用の車窓背景（途切れるガードレール＋電柱）
   function updateAndDrawDemo(dt) {
-    const speed = 0.42;
+    const speed = 0.56; // スピード感アップ！
     demoScroll += dt * speed * direction;
 
     // 夕焼けグラデーション空
     const sky = ctx.createLinearGradient(0, 0, 0, viewH);
-    sky.addColorStop(0, '#1e2749');
-    sky.addColorStop(0.45, '#56396b');
-    sky.addColorStop(0.7, '#d96b68');
+    sky.addColorStop(0, '#182040');
+    sky.addColorStop(0.45, '#523466');
+    sky.addColorStop(0.7, '#d96564');
     sky.addColorStop(0.84, '#f7b267');
-    sky.addColorStop(1, '#1a2030');
+    sky.addColorStop(1, '#161b29');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, viewW, viewH);
 
@@ -837,7 +951,7 @@
     ctx.fillRect(0, 0, viewW, viewH);
 
     // 遠くの山
-    ctx.fillStyle = '#33294a';
+    ctx.fillStyle = '#2d2444';
     ctx.beginPath();
     ctx.moveTo(0, viewH);
     for (let i = 0; i <= 12; i++) {
@@ -851,15 +965,14 @@
 
     // 建物シルエット
     const groundY = viewH * 0.73;
-    ctx.fillStyle = '#201e33';
+    ctx.fillStyle = '#1d1b30';
     for (const b of demoBuildings) {
-      let bx = ((b.x - demoScroll * 0.45) % 1.44 + 1.44) % 1.44 - 0.2;
+      let bx = ((b.x - demoScroll * 0.52) % 1.44 + 1.44) % 1.44 - 0.2;
       const rx = bx * viewW;
       const rw = b.w * viewW;
       const rh = b.h * viewH;
       ctx.fillRect(rx, groundY - rh, rw, rh);
-      // 窓の明かり
-      ctx.fillStyle = b.tone === 0 ? 'rgba(255, 224, 150, 0.55)' : 'rgba(255, 196, 120, 0.32)';
+      ctx.fillStyle = b.tone === 0 ? 'rgba(255, 224, 150, 0.55)' : 'rgba(255, 196, 120, 0.30)';
       for (let wy = groundY - rh + 12; wy < groundY - 12; wy += 16) {
         for (let wx = rx + 6; wx < rx + rw - 8; wx += 12) {
           if ((Math.floor(wx + wy) % 3) === 0) {
@@ -867,15 +980,15 @@
           }
         }
       }
-      ctx.fillStyle = '#201e33';
+      ctx.fillStyle = '#1d1b30';
     }
 
-    // 電線
-    ctx.strokeStyle = 'rgba(18, 16, 28, 0.7)';
+    // 電線（アンカー候補にもなる）
+    ctx.strokeStyle = 'rgba(18, 16, 28, 0.75)';
     ctx.lineWidth = 2;
     for (let row = 0; row < 2; row++) {
       ctx.beginPath();
-      const baseY = viewH * (0.28 + row * 0.055);
+      const baseY = viewH * (0.26 + row * 0.05);
       for (let sx = 0; sx <= viewW; sx += 16) {
         const sag = Math.sin((sx / viewW + demoScroll * 1.1) * Math.PI * 3.5) * 14;
         if (sx === 0) ctx.moveTo(sx, baseY + sag);
@@ -886,113 +999,150 @@
 
     // 電柱
     detectedPoles = [];
+    detectedAnchors = [];
     for (const p of demoPoles) {
-      p.x -= dt * 0.62 * direction;
+      p.x -= dt * 0.80 * direction;
       if (direction === 1 && p.x < -0.1) {
-        p.x = 1.12 + Math.random() * 0.12;
-        p.passed = false;
+        p.x = 1.12 + Math.random() * 0.14;
       } else if (direction === -1 && p.x > 1.12) {
-        p.x = -0.1 - Math.random() * 0.12;
-        p.passed = false;
+        p.x = -0.1 - Math.random() * 0.14;
       }
       const px = p.x * viewW;
       const pw = Math.max(10, p.width * viewW);
 
-      ctx.fillStyle = '#12131f';
-      ctx.fillRect(px - pw / 2, viewH * 0.16, pw, viewH * 0.84);
+      ctx.fillStyle = '#10121e';
+      ctx.fillRect(px - pw / 2, viewH * 0.14, pw, viewH * 0.86);
       if (p.hasCrossarm) {
-        ctx.fillRect(px - pw * 2.4, viewH * 0.25, pw * 4.8, 7);
-        ctx.fillRect(px - pw * 1.7, viewH * 0.31, pw * 3.4, 5);
+        ctx.fillRect(px - pw * 2.4, viewH * 0.24, pw * 4.8, 7);
+        ctx.fillRect(px - pw * 1.7, viewH * 0.30, pw * 3.4, 5);
       }
-      // 反射ハイライト
       ctx.fillStyle = 'rgba(255, 190, 140, 0.22)';
-      ctx.fillRect(px + pw * 0.18, viewH * 0.16, Math.max(2, pw * 0.22), viewH * 0.84);
+      ctx.fillRect(px + pw * 0.18, viewH * 0.14, Math.max(2, pw * 0.22), viewH * 0.86);
 
       detectedPoles.push({
         xNorm: p.x,
         widthNorm: pw / viewW,
-        strength: 0.92
+        strength: 0.94
+      });
+      detectedAnchors.push({
+        xNorm: p.x,
+        yNorm: 0.25,
+        strength: 0.96
       });
     }
 
-    // ガードレール（足場）
-    detectedGroundY = 0.725;
-    detectedLedges = [{ yNorm: 0.725, strength: 0.95 }];
+    // ガードレール描画（一部が途切れて「地面なし」を演出）
+    const cycle = 2.0;
+    const isInGap = (screenXNorm) => {
+      const worldX = ((screenXNorm + demoScroll * 1.45) % cycle + cycle) % cycle;
+      for (const g of demoGaps) {
+        if (worldX >= g.start && worldX <= g.start + g.width) return true;
+      }
+      return false;
+    };
 
-    ctx.fillStyle = '#151826';
-    ctx.fillRect(0, groundY + 18, viewW, viewH - groundY);
-
-    ctx.fillStyle = '#d8dee9';
-    ctx.fillRect(0, groundY - 4, viewW, 10);
-    ctx.fillStyle = '#9aa5b8';
-    ctx.fillRect(0, groundY + 6, viewW, 6);
+    const segs = 48;
+    for (let i = 0; i < segs; i++) {
+      const x0 = i / segs;
+      const x1 = (i + 1) / segs;
+      if (isInGap((x0 + x1) * 0.5)) continue;
+      const rx = x0 * viewW;
+      const rw = (x1 - x0) * viewW + 1;
+      ctx.fillStyle = '#141826';
+      ctx.fillRect(rx, groundY + 18, rw, viewH - groundY);
+      ctx.fillStyle = '#d8dee9';
+      ctx.fillRect(rx, groundY - 4, rw, 10);
+      ctx.fillStyle = '#9aa5b8';
+      ctx.fillRect(rx, groundY + 6, rw, 6);
+    }
 
     // ガードレール支柱
     const postSpacing = 68;
     const offset = ((-demoScroll * viewW * 1.45) % postSpacing + postSpacing) % postSpacing;
     ctx.fillStyle = '#5c6678';
     for (let sx = offset - postSpacing; sx < viewW + postSpacing; sx += postSpacing) {
+      if (isInGap(sx / viewW)) continue;
       ctx.fillRect(sx, groundY + 10, 7, 26);
     }
 
-    // 道路の白線
-    const dashW = 48;
-    const dashGap = 44;
-    const dashCycle = dashW + dashGap;
-    const dashOff = ((-demoScroll * viewW * 2.1) % dashCycle + dashCycle) % dashCycle;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    for (let sx = dashOff - dashCycle; sx < viewW + dashCycle; sx += dashCycle) {
-      ctx.fillRect(sx, groundY + 62, dashW, 5);
+    // 忍者の足元に地面があるかどうか
+    hasGround = !isInGap(ninja.x + direction * 0.04);
+    detectedGroundY = 0.725;
+  }
+
+  // スピード線描画（ナルト走りの疾走感！）
+  function drawSpeedLines(dt) {
+    ctx.save();
+    for (const l of speedLines) {
+      l.x -= dt * l.speed * direction;
+      if (direction === 1 && l.x + l.len < 0) {
+        l.x = 1.05;
+        l.y = 0.12 + Math.random() * 0.76;
+      } else if (direction === -1 && l.x - l.len > 1) {
+        l.x = -0.05;
+        l.y = 0.12 + Math.random() * 0.76;
+      }
+      ctx.strokeStyle = `rgba(255, 255, 255, ${l.alpha})`;
+      ctx.lineWidth = ninja.swingActive ? 2.2 : 1.4;
+      ctx.beginPath();
+      const x1 = l.x * viewW;
+      const y1 = l.y * viewH;
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 + l.len * viewW * direction, y1);
+      ctx.stroke();
     }
+    ctx.restore();
   }
 
   // 検出結果オーバーレイ描画
   function drawDetectionOverlay() {
     if (!showOverlay) return;
 
-    // カメラ時のエッジ点
     if (mode === 'camera') {
       for (const pt of edgePoints) {
-        ctx.fillStyle = pt.type === 'v' ? 'rgba(255, 214, 70, 0.48)' : 'rgba(80, 230, 255, 0.45)';
+        ctx.fillStyle = pt.type === 'v' ? 'rgba(255, 214, 70, 0.45)' : 'rgba(80, 230, 255, 0.42)';
         ctx.fillRect(pt.x * viewW, pt.y * viewH, 3, 3);
       }
     }
 
-    // 検出された足場ライン（シアン）
     const gy = smoothGroundY * viewH;
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 232, 255, 0.85)';
+    ctx.strokeStyle = hasGround ? 'rgba(56, 232, 255, 0.85)' : 'rgba(255, 90, 120, 0.65)';
     ctx.lineWidth = 2.5;
-    ctx.setLineDash([10, 6]);
+    ctx.setLineDash(hasGround ? [10, 6] : [4, 10]);
     ctx.beginPath();
     ctx.moveTo(0, gy);
     ctx.lineTo(viewW, gy);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 検出された電柱マーカー（イエロー）
     for (const p of detectedPoles) {
       const px = p.xNorm * viewW;
       const pw = Math.max(8, p.widthNorm * viewW);
-      ctx.fillStyle = 'rgba(255, 214, 70, 0.16)';
-      ctx.strokeStyle = 'rgba(255, 214, 70, 0.78)';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(px - pw / 2, viewH * 0.18, pw, gy - viewH * 0.18 + 20);
-      ctx.strokeRect(px - pw / 2, viewH * 0.18, pw, gy - viewH * 0.18 + 20);
+      ctx.fillStyle = 'rgba(255, 214, 70, 0.14)';
+      ctx.strokeStyle = 'rgba(255, 214, 70, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(px - pw / 2, viewH * 0.18, pw, gy - viewH * 0.18 + 18);
+      ctx.strokeRect(px - pw / 2, viewH * 0.18, pw, gy - viewH * 0.18 + 18);
     }
     ctx.restore();
   }
 
   // 忍者更新
   function updateNinja(dt) {
-    // 足場Yを滑らかに追従
-    const targetGround = Math.max(0.45, Math.min(0.82, detectedGroundY));
-    smoothGroundY += (targetGround - smoothGroundY) * Math.min(1, dt * 6.5);
+    const targetGround = clamp(detectedGroundY, 0.48, 0.81);
+    if (hasGround) {
+      smoothGroundY += (targetGround - smoothGroundY) * Math.min(1, dt * 6.5);
+    }
 
-    ninja.x += ((direction === 1 ? 0.28 : 0.72) - ninja.x) * Math.min(1, dt * 5);
+    // 定位置（画面内）へ柔らかく戻す
+    const homeX = direction === 1 ? 0.28 : 0.72;
+    ninja.x += (homeX - ninja.x) * Math.min(1, dt * 4.2);
+    ninja.x += ninja.vx * dt;
+    ninja.vx *= Math.pow(0.08, dt);
 
     if (ninja.autoJumpCooldown > 0) ninja.autoJumpCooldown -= dt;
-    if (ninja.wallKickTimer > 0) ninja.wallKickTimer -= dt;
+    if (ninja.swingCooldown > 0) ninja.swingCooldown -= dt;
     if (comboTimer > 0) {
       comboTimer -= dt;
       if (comboTimer <= 0) {
@@ -1002,81 +1152,109 @@
     }
     if (actionTextTimer > 0) actionTextTimer -= dt;
 
-    // 自動回避：前方の電柱を検知したらジャンプ／壁蹴り
-    if (autoRun && ninja.autoJumpCooldown <= 0) {
+    // 地面がない場合は自動的にスパイダーマン糸スイング！
+    if (autoRun && !hasGround && !ninja.swingActive && ninja.swingCooldown <= 0) {
+      startWebSwing(true);
+    }
+
+    // 障害物（電柱）がある時だけシャープにジャンプ
+    if (autoRun && hasGround && ninja.grounded && ninja.autoJumpCooldown <= 0) {
       for (const p of detectedPoles) {
         const dist = (p.xNorm - ninja.x) * direction;
-        if (dist > 0.03 && dist < 0.13 && p.strength > 0.45) {
-          if (ninja.grounded) {
-            triggerJump(true, false);
-            ninja.autoJumpCooldown = 0.42;
-          } else if (dist > 0.02 && dist < 0.075 && ninja.wallKickTimer <= 0) {
-            triggerJump(true, true);
-            ninja.autoJumpCooldown = 0.36;
-          }
+        if (dist > 0.04 && dist < 0.12 && p.strength > 0.5) {
+          triggerJump(true);
+          ninja.autoJumpCooldown = 0.45;
           break;
         }
       }
     }
 
-    // 重力＆移動
-    const gravity = 3.2;
-    ninja.vy += gravity * dt;
-    ninja.y += ninja.vy * dt;
+    // スイング中の物理
+    if (ninja.swingActive) {
+      ninja.swingTimer += dt;
+      // アンカーは景色と一緒に少しずつ流れる
+      ninja.swingAnchorX -= dt * 0.22 * direction;
+      ninja.swingAnchorX = clamp(ninja.swingAnchorX, SAFE_MIN_X, SAFE_MAX_X);
 
-    if (ninja.y >= smoothGroundY) {
-      if (!ninja.grounded && ninja.vy > 0.25) {
-        ninja.scaleX = 1.24;
-        ninja.scaleY = 0.78;
-        spawnParticles(ninja.x * viewW, smoothGroundY * viewH, 6, 'rgba(255,255,255,0.7)', 0.65);
-      }
-      ninja.y = smoothGroundY;
+      // 弧を描いて前にスイング（画面内にしっかり収める）
+      const t = ninja.swingTimer / ninja.swingMaxTimer;
+      const arcY = Math.sin(t * Math.PI) * 0.20;
+      const targetSwingY = clamp(0.56 - arcY, SAFE_MIN_Y + 0.08, 0.66);
+      ninja.y += (targetSwingY - ninja.y) * Math.min(1, dt * 8.5);
+      ninja.x += direction * dt * 0.16;
       ninja.vy = 0;
-      ninja.grounded = true;
-      ninja.jumpsLeft = 2;
-      ninja.spinAngle = 0;
+
+      if (ninja.swingTimer >= ninja.swingMaxTimer || (hasGround && t > 0.55)) {
+        releaseWebSwing();
+      }
     } else {
-      ninja.grounded = false;
-      ninja.spinAngle += dt * 11 * direction;
+      // 通常重力＆移動
+      const gravity = 3.35;
+      ninja.vy += gravity * dt;
+      ninja.y += ninja.vy * dt;
+
+      if (hasGround && ninja.y >= smoothGroundY) {
+        if (!ninja.grounded && ninja.vy > 0.2) {
+          ninja.scaleX = 1.2;
+          ninja.scaleY = 0.82;
+          spawnParticles(ninja.x * viewW, smoothGroundY * viewH, 5, 'rgba(255,255,255,0.75)', 0.65);
+        }
+        ninja.y = smoothGroundY;
+        ninja.vy = 0;
+        ninja.grounded = true;
+        ninja.state = 'run';
+        ninja.jumpsLeft = 2;
+      } else if (!hasGround && ninja.y >= 0.78) {
+        // 画面下へ落ちないようにセーフティ糸スイング！
+        ninja.y = 0.78;
+        ninja.vy = 0;
+        if (!ninja.swingActive) startWebSwing(true);
+      } else {
+        ninja.grounded = false;
+      }
     }
+
+    // 絶対画面外に出さないハードクランプ
+    ninja.x = clamp(ninja.x, SAFE_MIN_X, SAFE_MAX_X);
+    ninja.y = clamp(ninja.y, SAFE_MIN_Y, SAFE_MAX_Y);
 
     // スカッシュ復帰
     ninja.scaleX += (1 - ninja.scaleX) * Math.min(1, dt * 12);
     ninja.scaleY += (1 - ninja.scaleY) * Math.min(1, dt * 12);
 
-    // 走りサイクル
-    ninja.runCycle += dt * (ninja.grounded ? 18 : 6);
+    // 超高速の走りサイクル
+    ninja.runCycle += dt * (ninja.grounded ? 27 : 8);
 
-    // 残像
-    if (!ninja.grounded || ninja.wallKickTimer > 0) {
+    // 残像（疾走中はうっすら、ジャンプ/スイング中はくっきり）
+    if (ninja.grounded && Math.random() < 0.35 || !ninja.grounded || ninja.swingActive) {
       ninja.afterimages.push({
         x: ninja.x * viewW,
         y: ninja.y * viewH,
-        alpha: 0.42,
-        angle: ninja.spinAngle
+        alpha: ninja.grounded ? 0.2 : 0.42,
+        tilt: ninja.swingActive ? 0.2 : 0.78
       });
-      if (ninja.afterimages.length > 6) ninja.afterimages.shift();
+      if (ninja.afterimages.length > 7) ninja.afterimages.shift();
     }
     for (let i = ninja.afterimages.length - 1; i >= 0; i--) {
-      ninja.afterimages[i].alpha -= dt * 2.2;
-      ninja.afterimages[i].x -= direction * dt * 120;
+      ninja.afterimages[i].alpha -= dt * 2.8;
+      ninja.afterimages[i].x -= direction * dt * 220;
       if (ninja.afterimages[i].alpha <= 0) ninja.afterimages.splice(i, 1);
     }
 
-    // 赤いマフラー（物理っぽく風になびく）
-    const anchorX = ninja.x * viewW - direction * 2;
-    const anchorY = ninja.y * viewH - 36;
+    // 赤いマフラー（爆速で後ろに水平になびく！）
+    const anchorX = ninja.x * viewW + direction * 6;
+    const anchorY = ninja.y * viewH - 30;
     if (ninja.scarf.length > 0) {
       ninja.scarf[0].x = anchorX;
       ninja.scarf[0].y = anchorY;
       for (let i = 1; i < ninja.scarf.length; i++) {
         const prev = ninja.scarf[i - 1];
         const cur = ninja.scarf[i];
-        const targetX = prev.x - direction * 9.5;
-        const wave = Math.sin(performance.now() * 0.02 + i * 0.9) * 3.8;
-        const targetY = prev.y + wave + (ninja.vy * 4);
-        cur.x += (targetX - cur.x) * Math.min(1, dt * 26);
-        cur.y += (targetY - cur.y) * Math.min(1, dt * 18);
+        const targetX = prev.x - direction * 11;
+        const wave = Math.sin(performance.now() * 0.032 + i * 0.8) * 3.4;
+        const targetY = prev.y + wave + ninja.vy * 3;
+        cur.x += (targetX - cur.x) * Math.min(1, dt * 32);
+        cur.y += (targetY - cur.y) * Math.min(1, dt * 22);
       }
     }
 
@@ -1085,46 +1263,80 @@
       const pt = particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vy += 240 * dt;
+      pt.vy += 200 * dt;
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
     }
   }
 
-  // 忍者描画
+  // 忍者描画（ナルト走り＆スパイダーマン糸スイング！）
   function drawNinja() {
     const px = ninja.x * viewW;
     const py = ninja.y * viewH;
 
-    // 残像
-    for (const ai of ninja.afterimages) {
+    // 糸（スパイダーマン風のウェブ）
+    if (ninja.swingActive) {
+      const ax = ninja.swingAnchorX * viewW;
+      const ay = ninja.swingAnchorY * viewH;
+      const handX = px + direction * 14;
+      const handY = py - 34;
+
       ctx.save();
-      ctx.globalAlpha = Math.max(0, ai.alpha * 0.45);
-      ctx.translate(ai.x, ai.y - 24);
-      ctx.rotate(ai.angle);
-      ctx.fillStyle = '#ff3b5c';
+      // 外側のうっすら光るライン
+      ctx.strokeStyle = 'rgba(200, 240, 255, 0.45)';
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.moveTo(handX, handY);
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+
+      // 白いクモの糸ライン
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(handX, handY);
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+
+      // アンカー点のリング
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 足元の影
-    const groundDist = Math.max(0, (smoothGroundY - ninja.y) * viewH);
-    const shadowScale = Math.max(0.25, 1 - groundDist / 190);
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.38 * shadowScale})`;
-    ctx.beginPath();
-    ctx.ellipse(px, smoothGroundY * viewH + 3, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 残像
+    for (const ai of ninja.afterimages) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ai.alpha * 0.42);
+      ctx.translate(ai.x, ai.y - 22);
+      ctx.rotate(ai.tilt * direction);
+      ctx.fillStyle = '#ff3b5c';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
-    // 赤いマフラー（本体より後ろに描く）
+    // 足元の影（地面がある時だけ）
+    if (hasGround) {
+      const groundDist = Math.max(0, (smoothGroundY - ninja.y) * viewH);
+      const shadowScale = Math.max(0.25, 1 - groundDist / 180);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.40 * shadowScale})`;
+      ctx.beginPath();
+      ctx.ellipse(px, smoothGroundY * viewH + 3, 22 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 赤いマフラー（爆速でなびく）
     if (ninja.scarf.length > 1) {
       ctx.save();
       ctx.strokeStyle = '#ff2f55';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (let i = 0; i < ninja.scarf.length - 1; i++) {
-        ctx.lineWidth = Math.max(2, 9 - i * 0.72);
+        ctx.lineWidth = Math.max(2, 9.5 - i * 0.62);
         ctx.beginPath();
         ctx.moveTo(ninja.scarf[i].x, ninja.scarf[i].y);
         ctx.lineTo(ninja.scarf[i + 1].x, ninja.scarf[i + 1].y);
@@ -1137,71 +1349,111 @@
     ctx.translate(px, py);
     ctx.scale(direction * ninja.scaleX, ninja.scaleY);
 
-    if (!ninja.grounded) {
-      // 空中前転ジャンプ
-      ctx.translate(0, -24);
-      ctx.rotate(ninja.spinAngle * direction);
-      ctx.translate(0, 24);
-    }
-
     // 脚
-    const stride = ninja.grounded ? Math.sin(ninja.runCycle) : 0.65;
-    ctx.strokeStyle = '#111622';
+    const stride = ninja.grounded ? Math.sin(ninja.runCycle) : (ninja.swingActive ? 0.55 : 0.7);
+    ctx.strokeStyle = '#0f1422';
     ctx.lineWidth = 7.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 奥の脚
-    ctx.beginPath();
-    ctx.moveTo(-2, -18);
-    ctx.lineTo(-2 - stride * 12, -9);
-    ctx.lineTo(-6 - stride * 18, -1);
-    ctx.stroke();
+    if (ninja.swingActive) {
+      // スイング中は足をキュッと後ろに折り曲げてスタイリッシュ
+      ctx.beginPath();
+      ctx.moveTo(-2, -18);
+      ctx.lineTo(-14, -10);
+      ctx.lineTo(-22, -14);
+      ctx.stroke();
 
-    // 手前の脚
-    ctx.beginPath();
-    ctx.moveTo(2, -18);
-    ctx.lineTo(2 + stride * 13, -9);
-    ctx.lineTo(-2 + stride * 18, -1);
-    ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2, -18);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-18, -4);
+      ctx.stroke();
+    } else if (ninja.grounded) {
+      // 爆速ナルト走りの脚運び
+      ctx.beginPath();
+      ctx.moveTo(-2, -16);
+      ctx.lineTo(-4 - stride * 15, -8);
+      ctx.lineTo(-10 - stride * 24, -1);
+      ctx.stroke();
 
-    // 胴体（前傾姿勢で疾走感）
+      ctx.beginPath();
+      ctx.moveTo(2, -16);
+      ctx.lineTo(4 + stride * 16, -8);
+      ctx.lineTo(-2 + stride * 23, -1);
+      ctx.stroke();
+    } else {
+      // ジャンプ中は前後にシャープに開く（前転しない！）
+      ctx.beginPath();
+      ctx.moveTo(-2, -17);
+      ctx.lineTo(-16, -8);
+      ctx.lineTo(-26, -12);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(2, -17);
+      ctx.lineTo(14, -8);
+      ctx.lineTo(6, -1);
+      ctx.stroke();
+    }
+
+    // 胴体（ナルト走りなのでかなり深い前傾！）
     ctx.save();
-    ctx.translate(0, -18);
-    ctx.rotate(0.28);
-    ctx.fillStyle = '#121828';
+    ctx.translate(0, -16);
+    const bodyTilt = ninja.swingActive ? 0.16 : (ninja.grounded ? 0.82 : 0.56);
+    ctx.rotate(bodyTilt);
+
+    ctx.fillStyle = '#111728';
     ctx.beginPath();
-    ctx.roundRect(-8, -22, 16, 24, 7);
+    ctx.roundRect(-8, -23, 16, 25, 7);
     ctx.fill();
 
-    // 腕（後ろに引く忍者走り！）
-    ctx.strokeStyle = '#121828';
-    ctx.lineWidth = 6.5;
-    ctx.beginPath();
-    ctx.moveTo(-2, -17);
-    ctx.lineTo(-18, -8);
-    ctx.stroke();
+    // 腕
+    ctx.strokeStyle = '#111728';
+    ctx.lineWidth = 6.2;
+    if (ninja.swingActive) {
+      // 片手を前上方の糸へ伸ばす！
+      ctx.beginPath();
+      ctx.moveTo(2, -17);
+      ctx.lineTo(14, -30);
+      ctx.stroke();
+      // もう片手は後ろへ
+      ctx.beginPath();
+      ctx.moveTo(-3, -16);
+      ctx.lineTo(-18, -8);
+      ctx.stroke();
+    } else {
+      // 両腕を後ろにピンッと伸ばす王道ナルト走り！！
+      ctx.beginPath();
+      ctx.moveTo(-2, -16);
+      ctx.lineTo(-26, -2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(1, -18);
+      ctx.lineTo(-24, -10);
+      ctx.stroke();
+    }
 
     // 頭
-    ctx.fillStyle = '#121828';
+    ctx.fillStyle = '#111728';
     ctx.beginPath();
     ctx.arc(1, -30, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    // 鉢巻き（赤）
+    // 赤い鉢巻き
     ctx.fillStyle = '#ff2f55';
     ctx.fillRect(-10, -35, 22, 5);
 
     // キリッとした目
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(6.5, -29, 3.2, 1.8, -0.18, 0, Math.PI * 2);
+    ctx.ellipse(6.5, -29, 3.4, 1.8, -0.22, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
     ctx.restore();
 
-    // パーティクル描画
+    // パーティクル
     for (const pt of particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -1219,11 +1471,11 @@
       ctx.globalAlpha = alpha;
       ctx.font = '900 18px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
-      const ty = py - 68 - (0.75 - actionTextTimer) * 28;
-      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      const ty = py - 66 - (0.7 - actionTextTimer) * 24;
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
       ctx.lineWidth = 4;
       ctx.strokeText(actionText, px, ty);
-      ctx.fillStyle = '#ffe066';
+      ctx.fillStyle = actionText.includes('糸') || actionText.includes('ウェブ') ? '#9be7ff' : '#ffe066';
       ctx.fillText(actionText, px, ty);
       ctx.restore();
     }
@@ -1239,7 +1491,6 @@
     ctx.clearRect(0, 0, viewW, viewH);
 
     if (mode === 'camera') {
-      // 2フレームに1回エッジ解析（軽くてバッテリーに優しい）
       if (frameCounter % 2 === 0) {
         analyzeCameraFrame();
       }
@@ -1247,6 +1498,7 @@
       updateAndDrawDemo(dt);
     }
 
+    drawSpeedLines(dt);
     drawDetectionOverlay();
     updateNinja(dt);
     drawNinja();
@@ -1269,10 +1521,10 @@
     e.stopPropagation();
     autoRun = !autoRun;
     btnAuto.classList.toggle('on', autoRun);
-    btnAuto.textContent = autoRun ? '自動回避 ON' : '自動回避 OFF';
+    btnAuto.textContent = autoRun ? '自動アクション ON' : '自動アクション OFF';
     tapHint.textContent = autoRun
-      ? '画面タップでジャンプ / 2段ジャンプ（自動回避も稼働中）'
-      : '手動モード：画面タップでジャンプ / 2段ジャンプ';
+      ? 'タップでジャンプ / 空中で糸スイング（自動アクション中）'
+      : '手動モード：タップでジャンプ / 空中で糸スイング';
   });
 
   btnDir.addEventListener('click', (e) => {
@@ -1300,10 +1552,18 @@
     sensVal.textContent = String(sensitivity);
   });
 
-  // 画面タップでジャンプ
+  // 画面タップ：地上はジャンプ、空中でさらにタップしたら糸スイング！
   canvas.addEventListener('pointerdown', () => {
     if (!running) return;
-    triggerJump(false, false);
+    if (ninja.swingActive) {
+      releaseWebSwing();
+    } else if (!ninja.grounded && ninja.jumpsLeft <= 1 && !hasGround) {
+      startWebSwing(false);
+    } else if (!ninja.grounded && ninja.swingCooldown <= 0) {
+      startWebSwing(false);
+    } else {
+      triggerJump(false);
+    }
   });
 })();
 </script>
