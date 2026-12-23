@@ -5,16 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>車窓忍者 AR v3</title>
+<title>リアルタイム物体検知 v4</title>
+<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <style>
   :root {
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
-    --accent: #ff3b5c;
-    --glass: rgba(10, 14, 24, 0.58);
-    --glass-border: rgba(255, 255, 255, 0.18);
+    --glass: rgba(12, 16, 28, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
   }
 
   * {
@@ -30,364 +34,421 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #0b1020;
+    background: #090d16;
+    color: #f8fafc;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
-    color: #fff;
     touch-action: manipulation;
   }
 
   #stage {
     position: fixed;
     inset: 0;
-    width: 100vw;
-    height: 100dvh;
-    overflow: hidden;
-    background: #0b1020;
+    width: 100%;
+    height: 100%;
+    background: #090d16;
   }
 
-  #cam {
+  #videoEl {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: none;
+    background: #090d16;
   }
 
-  #gameCanvas {
+  #overlayCanvas {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     display: block;
-    touch-action: manipulation;
+    pointer-events: none;
   }
 
-  /* スタート画面 */
-  #startOverlay {
+  /* Start screen */
+  #startScreen {
     position: fixed;
     inset: 0;
-    z-index: 30;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: calc(var(--safe-top) + 18px) calc(var(--safe-right) + 22px) calc(var(--safe-bottom) + 22px) calc(var(--safe-left) + 22px);
-    background: radial-gradient(circle at 50% 35%, rgba(255, 59, 92, 0.24), rgba(8, 12, 24, 0.94) 72%);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    transition: opacity 0.25s ease;
+    padding: calc(24px + var(--safe-top)) 22px calc(24px + var(--safe-bottom));
+    background:
+      radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.18), transparent 45%),
+      radial-gradient(circle at 80% 80%, rgba(52, 211, 153, 0.14), transparent 45%),
+      linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+    z-index: 30;
+    text-align: center;
   }
 
-  #startOverlay.hidden {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .logo-badge {
+  .title-badge {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 14px;
+    gap: 6px;
+    padding: 5px 12px;
     border-radius: 999px;
-    background: rgba(255, 59, 92, 0.18);
-    border: 1px solid rgba(255, 110, 134, 0.45);
     font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: #ffd5dc;
-    margin-bottom: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #bae6fd;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    margin-bottom: 14px;
   }
 
-  .title {
-    font-size: clamp(32px, 8vw, 52px);
-    font-weight: 900;
-    letter-spacing: 0.03em;
+  #startScreen h1 {
     margin: 0 0 10px;
-    text-align: center;
-    text-shadow: 0 4px 24px rgba(255, 59, 92, 0.45);
+    font-size: 28px;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
   }
 
-  .subtitle {
-    font-size: 13px;
-    line-height: 1.65;
-    color: rgba(255, 255, 255, 0.86);
-    text-align: center;
-    max-width: 360px;
+  #startScreen .subtitle {
     margin: 0 0 22px;
-  }
-
-  .btn-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 11px;
-    width: 100%;
-    max-width: 290px;
-  }
-
-  .btn-primary, .btn-secondary {
-    appearance: none;
-    border: 0;
-    border-radius: 16px;
-    padding: 14px 20px;
-    font-size: 16px;
-    font-weight: 800;
-    cursor: pointer;
-    transition: transform 0.1s ease;
-  }
-
-  .btn-primary:active, .btn-secondary:active {
-    transform: scale(0.97);
-  }
-
-  .btn-primary {
-    background: linear-gradient(135deg, #ff3b5c 0%, #ff6b4a 100%);
-    color: #fff;
-    box-shadow: 0 10px 28px rgba(255, 59, 92, 0.42);
-  }
-
-  .btn-secondary {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-  }
-
-  .hint-note {
-    margin-top: 16px;
-    font-size: 11px;
-    line-height: 1.5;
-    color: rgba(255, 255, 255, 0.6);
-    text-align: center;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #cbd5e1;
     max-width: 340px;
   }
 
-  #errBox {
-    display: none;
-    margin-top: 12px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: rgba(255, 59, 92, 0.22);
-    border: 1px solid rgba(255, 99, 125, 0.55);
-    color: #ffe3e8;
-    font-size: 12px;
-    line-height: 1.5;
-    max-width: 320px;
-    text-align: center;
-  }
-
-  /* プレイ中HUD */
-  #hud {
-    position: fixed;
-    top: calc(var(--safe-top) + 10px);
-    left: calc(var(--safe-left) + 12px);
-    right: calc(var(--safe-right) + 12px);
-    z-index: 15;
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
-
-  #hud.visible {
-    opacity: 1;
-  }
-
-  .score-pill {
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-radius: 14px;
-    padding: 7px 12px;
-    min-width: 132px;
-  }
-
-  .score-label {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.68);
-  }
-
-  .score-val {
-    font-size: 21px;
-    font-weight: 900;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .status-line {
-    font-size: 11px;
-    font-weight: 700;
-    color: #8ce9ff;
-    margin-top: 2px;
-  }
-
-  .hud-right {
-    display: flex;
+  .legend-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
-    pointer-events: auto;
+    width: 100%;
+    max-width: 340px;
+    margin-bottom: 24px;
+    text-align: left;
   }
 
-  .icon-btn {
-    appearance: none;
-    border: 1px solid var(--glass-border);
-    background: var(--glass);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    color: #fff;
+  .legend-item {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 12px;
-    height: 38px;
-    padding: 0 11px;
+    padding: 9px 11px;
     font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .legend-item strong {
+    display: block;
+    font-size: 12.5px;
+    margin-bottom: 2px;
+  }
+
+  .legend-item span {
+    color: #94a3b8;
+    font-size: 11px;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  .btn-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .btn {
+    border: 0;
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 15px;
     font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.1s ease, opacity 0.15s ease;
+  }
+
+  .btn:active {
+    transform: scale(0.98);
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+    color: #06131f;
+    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  .privacy-note {
+    margin-top: 14px;
+    font-size: 11px;
+    color: #94a3b8;
+    max-width: 320px;
+    line-height: 1.5;
+  }
+
+  /* Top HUD */
+  #hudTop {
+    position: fixed;
+    top: calc(10px + var(--safe-top));
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  .hud-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .status-pill {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 4px;
-    cursor: pointer;
-  }
-
-  .icon-btn.active {
-    background: rgba(255, 59, 92, 0.72);
-    border-color: rgba(255, 160, 176, 0.7);
-  }
-
-  /* 下部コントロールバー */
-  #bottomBar {
-    position: fixed;
-    left: calc(var(--safe-left) + 12px);
-    right: calc(var(--safe-right) + 12px);
-    bottom: calc(var(--safe-bottom) + 12px);
-    z-index: 15;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-  }
-
-  #bottomBar.visible {
-    opacity: 1;
-  }
-
-  .tap-hint {
-    text-align: center;
-    font-size: 11px;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.84);
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
-  }
-
-  .controls-panel {
-    pointer-events: auto;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
     background: var(--glass);
     border: 1px solid var(--glass-border);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    border-radius: 16px;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
   }
 
-  .controls-row {
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+  }
+
+  .status-dot.ready {
+    background: var(--ok);
+  }
+
+  .status-dot.error {
+    background: #f87171;
+  }
+
+  #detectedSummary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .sum-chip {
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: rgba(12, 16, 28, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 11px;
+    font-weight: 600;
+    color: #e2e8f0;
+  }
+
+  /* Bottom controls */
+  #hudBottom {
+    position: fixed;
+    bottom: calc(12px + var(--safe-bottom));
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 20;
+  }
+
+  .chip-bar {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .toggle-chip {
+    flex: 0 0 auto;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(15, 23, 42, 0.72);
+    color: #94a3b8;
+    border-radius: 999px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .toggle-chip.active {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(56, 189, 248, 0.7);
+    color: #f0f9ff;
+  }
+
+  .action-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .mini-btn {
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: var(--glass);
+    color: #f8fafc;
+    border-radius: 12px;
+    padding: 10px 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .mini-btn.active {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: rgba(251, 191, 36, 0.75);
+    color: #fef3c7;
+  }
+
+  /* Settings panel */
+  #settingsPanel {
+    display: none;
+    background: rgba(12, 16, 28, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    padding: 12px 14px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 12px;
+  }
+
+  #settingsPanel.open {
+    display: block;
+  }
+
+  .setting-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 10px;
+    margin-bottom: 6px;
   }
 
-  .ctrl-btn {
-    flex: 1;
-    appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-    border-radius: 10px;
-    padding: 8px 5px;
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
+  .setting-row:last-child {
+    margin-bottom: 0;
   }
 
-  .ctrl-btn.on {
-    background: rgba(255, 59, 92, 0.65);
-    border-color: rgba(255, 160, 176, 0.7);
+  input[type="range"] {
+    width: 140px;
+    accent-color: #38bdf8;
   }
 
-  .slider-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    font-weight: 700;
-    color: rgba(255, 255, 255, 0.82);
-  }
-
-  .slider-row input[type="range"] {
-    flex: 1;
-    accent-color: var(--accent);
-    height: 20px;
-    margin: 0;
+  /* Error toast */
+  #errorBanner {
+    position: fixed;
+    top: calc(76px + var(--safe-top));
+    left: 14px;
+    right: 14px;
+    display: none;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(127, 29, 29, 0.9);
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    color: #fee2e2;
+    font-size: 12px;
+    line-height: 1.5;
+    z-index: 40;
   }
 </style>
 </head>
 <body>
+
 <div id="stage">
-  <video id="cam" playsinline muted autoplay></video>
-  <canvas id="gameCanvas"></canvas>
+  <video id="videoEl" playsinline muted autoplay></video>
+  <canvas id="overlayCanvas"></canvas>
 </div>
 
-<div id="startOverlay">
-  <div class="logo-badge">STICKMAN × REALTIME AR v3</div>
-  <h1 class="title">車窓忍者 AR</h1>
+<div id="startScreen">
+  <div class="title-badge">v4 · 物体検知モード</div>
+  <h1>リアルタイム物体検知</h1>
   <p class="subtitle">
-    関節が滑らかに動く棒人間が、画面全体を縦横無尽に駆け回る！<br>
-    道路を疾走し、看板に飛び乗り、地面が途切れたら電柱や看板に糸を伸ばしてスイング移動するよ。
+    忍者とスピード感を一旦外して、カメラ内の物体の種類と位置をボックスで検出することに絞りました。
   </p>
-  <div class="btn-stack">
-    <button id="btnCamera" class="btn-primary" type="button">📷 カメラで遊ぶ</button>
-    <button id="btnDemo" class="btn-secondary" type="button">🌆 車窓デモで試す</button>
+
+  <div class="legend-grid">
+    <div class="legend-item">
+      <strong><span class="dot" style="background:#38bdf8"></span>AI物体検知（実線枠）</strong>
+      <span>人・動物・乗り物・標識・信号・ベンチ等（COCO-SSD）</span>
+    </div>
+    <div class="legend-item">
+      <strong><span class="dot" style="background:#facc15"></span>領域推定（点線枠）</strong>
+      <span>看板候補・フェンス候補・床・壁（画像解析による推定）</span>
+    </div>
   </div>
-  <div id="errBox"></div>
-  <p class="hint-note">
-    ※ 車に置くときは横向き（ランドスケープ）がおすすめ！<br>
-    ※ 端末内の軽量解析で道路・電柱・看板候補をリアルタイム検出しています（映像は外に送られません）。
+
+  <div class="btn-group">
+    <button id="startCamBtn" class="btn btn-primary">背面カメラで開始</button>
+    <button id="startDemoBtn" class="btn btn-secondary">デモ映像で試す</button>
+  </div>
+
+  <p class="privacy-note">
+    カメラ映像は端末内だけで解析され、外部には送信されません。<br>
+    AIモデルの初回読み込みには数秒〜十数秒かかることがあります。
   </p>
 </div>
 
-<div id="hud">
-  <div class="score-pill">
-    <div class="score-label" id="modeBadge">MODE</div>
-    <div class="score-val" id="scoreVal">0</div>
-    <div class="status-line" id="statusLine">道路 待機中</div>
+<div id="hudTop">
+  <div class="hud-row">
+    <div class="status-pill">
+      <span id="aiDot" class="status-dot"></span>
+      <span id="aiStatusText">AI読込待ち</span>
+    </div>
+    <div class="status-pill" id="fpsPill">-- FPS</div>
   </div>
-  <div class="hud-right">
-    <button id="btnPanel" class="icon-btn active" type="button">⚙ 設定</button>
-    <button id="btnBack" class="icon-btn" type="button">← 戻る</button>
-  </div>
+  <div id="detectedSummary"></div>
 </div>
 
-<div id="bottomBar">
-  <div class="tap-hint" id="tapHint">タップした方向へジャンプ / 空中で糸スイング！</div>
-  <div class="controls-panel" id="controlsPanel">
-    <div class="controls-row">
-      <button id="btnAuto" class="ctrl-btn on" type="button">自律AI ON</button>
-      <button id="btnDir" class="ctrl-btn" type="button">進行 →</button>
-      <button id="btnOverlay" class="ctrl-btn on" type="button">認識枠 ON</button>
-      <button id="btnSwitchMode" class="ctrl-btn" type="button">デモ切替</button>
+<div id="errorBanner"></div>
+
+<div id="hudBottom">
+  <div id="settingsPanel">
+    <div class="setting-row">
+      <span>AI検出のしきい値</span>
+      <span id="confVal">40%</span>
     </div>
-    <div class="slider-row">
-      <span>感度</span>
-      <input id="sensitivity" type="range" min="15" max="85" value="46">
-      <span id="sensVal">46</span>
+    <div class="setting-row">
+      <span style="color:#94a3b8;font-size:11px;">低いほど広く拾います</span>
+      <input id="confSlider" type="range" min="20" max="80" step="5" value="40">
     </div>
+    <div class="setting-row" style="margin-top:6px;">
+      <span style="color:#94a3b8;font-size:11px;">点線枠はAIではなく色・エッジ解析による推定です</span>
+    </div>
+  </div>
+
+  <div class="chip-bar">
+    <button id="togAi" class="toggle-chip active">AI物体（人・動物・車等）</button>
+    <button id="togSignFence" class="toggle-chip active">看板・フェンス（推定）</button>
+    <button id="togFloorWall" class="toggle-chip active">床・壁（推定）</button>
+  </div>
+
+  <div class="action-bar">
+    <button id="pauseBtn" class="mini-btn">一時停止</button>
+    <button id="settingsBtn" class="mini-btn">設定</button>
+    <button id="backBtn" class="mini-btn">戻る</button>
   </div>
 </div>
 
@@ -395,151 +456,128 @@
 (() => {
   'use strict';
 
-  const cam = document.getElementById('cam');
-  const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d', { alpha: true });
+  const videoEl = document.getElementById('videoEl');
+  const canvas = document.getElementById('overlayCanvas');
+  const ctx = canvas.getContext('2d');
 
-  // 解析用オフスクリーン（軽量 160x90）
-  const ANALYZE_W = 160;
-  const ANALYZE_H = 90;
-  const offCanvas = document.createElement('canvas');
-  offCanvas.width = ANALYZE_W;
-  offCanvas.height = ANALYZE_H;
-  const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+  const startScreen = document.getElementById('startScreen');
+  const startCamBtn = document.getElementById('startCamBtn');
+  const startDemoBtn = document.getElementById('startDemoBtn');
+  const hudTop = document.getElementById('hudTop');
+  const hudBottom = document.getElementById('hudBottom');
+  const aiDot = document.getElementById('aiDot');
+  const aiStatusText = document.getElementById('aiStatusText');
+  const fpsPill = document.getElementById('fpsPill');
+  const detectedSummary = document.getElementById('detectedSummary');
+  const errorBanner = document.getElementById('errorBanner');
 
-  // 看板クラスタ検出用グリッド（20x12）
-  const GRID_W = 20;
-  const GRID_H = 12;
+  const togAi = document.getElementById('togAi');
+  const togSignFence = document.getElementById('togSignFence');
+  const togFloorWall = document.getElementById('togFloorWall');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const backBtn = document.getElementById('backBtn');
+  const settingsPanel = document.getElementById('settingsPanel');
+  const confSlider = document.getElementById('confSlider');
+  const confVal = document.getElementById('confVal');
 
-  // UI要素
-  const startOverlay = document.getElementById('startOverlay');
-  const btnCamera = document.getElementById('btnCamera');
-  const btnDemo = document.getElementById('btnDemo');
-  const errBox = document.getElementById('errBox');
-  const hud = document.getElementById('hud');
-  const bottomBar = document.getElementById('bottomBar');
-  const controlsPanel = document.getElementById('controlsPanel');
-  const modeBadge = document.getElementById('modeBadge');
-  const scoreVal = document.getElementById('scoreVal');
-  const statusLine = document.getElementById('statusLine');
-  const btnPanel = document.getElementById('btnPanel');
-  const btnBack = document.getElementById('btnBack');
-  const btnAuto = document.getElementById('btnAuto');
-  const btnDir = document.getElementById('btnDir');
-  const btnOverlay = document.getElementById('btnOverlay');
-  const btnSwitchMode = document.getElementById('btnSwitchMode');
-  const sensitivitySlider = document.getElementById('sensitivity');
-  const sensVal = document.getElementById('sensVal');
+  // Offscreen buffers
+  const procW = 160;
+  const procH = 90;
+  const procCanvas = document.createElement('canvas');
+  procCanvas.width = procW;
+  procCanvas.height = procH;
+  const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+  const demoCanvas = document.createElement('canvas');
+  demoCanvas.width = 960;
+  demoCanvas.height = 540;
+  const demoCtx = demoCanvas.getContext('2d');
+
+  const freezeCanvas = document.createElement('canvas');
+  const freezeCtx = freezeCanvas.getContext('2d');
+
+  // State
+  let mode = null; // 'camera' | 'demo'
+  let stream = null;
+  let running = false;
+  let paused = false;
+  let rafId = null;
+
+  let showAi = true;
+  let showSignFence = true;
+  let showFloorWall = true;
+  let minConf = 0.40;
+
+  let cocoModel = null;
+  let aiReady = false;
+  let aiLoading = false;
+  let aiBusy = false;
+  let lastAiTime = 0;
+  let aiBoxes = []; // { x, y, w, h, label, category, color, score, source: 'ai' }
+  let heurBoxes = []; // { x, y, w, h, label, category, color, source: 'est' }
 
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  let running = false;
-  let mode = 'idle'; // 'camera' | 'demo'
-  let stream = null;
-  let rafId = null;
-  let lastTime = 0;
+  let fpsFrames = 0;
+  let fpsLast = performance.now();
+  let demoTime = 0;
+  let lastFrameTime = performance.now();
 
-  let autoAI = true;
-  let direction = 1; // 1: 右へ進行, -1: 左へ進行
-  let showOverlay = true;
-  let sensitivity = 46;
-  let panelOpen = true;
-
-  let score = 0;
-  let combo = 0;
-  let comboTimer = 0;
-  let actionText = '';
-  let actionTextTimer = 0;
-  let demoScroll = 0;
-
-  // 安全な画面内移動範囲（画面外に絶対に出ない）
-  const SAFE_MIN_X = 0.08;
-  const SAFE_MAX_X = 0.92;
-  const SAFE_MIN_Y = 0.16;
-  const SAFE_MAX_Y = 0.86;
-
-  // 認識結果
-  let hasRoad = true;
-  let roadY = 0.75; // 道路・ガードレールのY
-  let smoothRoadY = 0.75;
-  let detectedPoles = []; // { xNorm, widthNorm, strength }
-  let detectedSigns = []; // { x, y, w, h, strength, label } (0..1正規化矩形)
-  let edgePoints = [];
-
-  // スピード線
-  const speedLines = [];
-  for (let i = 0; i < 22; i++) {
-    speedLines.push({
-      x: Math.random(),
-      y: 0.1 + Math.random() * 0.8,
-      len: 0.05 + Math.random() * 0.12,
-      speed: 1.4 + Math.random() * 2.4,
-      alpha: 0.1 + Math.random() * 0.24
-    });
-  }
-
-  // Alan Becker風スティックマン（画面全体を縦横無尽に移動）
-  const hero = {
-    x: 0.30,
-    y: 0.75,
-    vx: 0.12,
-    vy: 0,
-    facing: 1, // 1: 右向き, -1: 左向き
-    targetX: 0.65,
-    grounded: true,
-    onSign: null, // 現在乗っている看板オブジェクト
-    state: 'run', // 'run' | 'jump' | 'fall' | 'swing' | 'slide' | 'wallkick'
-    animTime: 0,
-    roamTimer: 0,
-    stateTimer: 0,
-    jumpsLeft: 2,
-    swingCooldown: 0,
-    jumpCooldown: 0,
-    // 糸（スパイダーマン風）
-    swingActive: false,
-    swingAnchorX: 0.5,
-    swingAnchorY: 0.28,
-    swingTimer: 0,
-    swingMaxTimer: 0.58,
-    // 滑らかな演出
-    squashX: 1,
-    squashY: 1,
-    scarf: [],
-    afterimages: [],
-    lastFootSignId: null
+  // Coarse Japanese labels & color mapping for COCO-SSD classes
+  const CLASS_MAP = {
+    person: { label: '人', category: '人', color: '#38bdf8' },
+    bird: { label: '鳥（動物）', category: '動物', color: '#fb923c' },
+    cat: { label: '猫（動物）', category: '動物', color: '#fb923c' },
+    dog: { label: '犬（動物）', category: '動物', color: '#fb923c' },
+    horse: { label: '馬（動物）', category: '動物', color: '#fb923c' },
+    sheep: { label: '羊（動物）', category: '動物', color: '#fb923c' },
+    cow: { label: '牛（動物）', category: '動物', color: '#fb923c' },
+    elephant: { label: '象（動物）', category: '動物', color: '#fb923c' },
+    bear: { label: '熊（動物）', category: '動物', color: '#fb923c' },
+    zebra: { label: 'シマウマ（動物）', category: '動物', color: '#fb923c' },
+    giraffe: { label: 'キリン（動物）', category: '動物', color: '#fb923c' },
+    bicycle: { label: '自転車', category: '乗り物', color: '#60a5fa' },
+    car: { label: '車', category: '乗り物', color: '#60a5fa' },
+    motorcycle: { label: 'バイク', category: '乗り物', color: '#60a5fa' },
+    airplane: { label: '飛行機', category: '乗り物', color: '#60a5fa' },
+    bus: { label: 'バス', category: '乗り物', color: '#60a5fa' },
+    train: { label: '電車', category: '乗り物', color: '#60a5fa' },
+    truck: { label: 'トラック', category: '乗り物', color: '#60a5fa' },
+    boat: { label: '船', category: '乗り物', color: '#60a5fa' },
+    'traffic light': { label: '信号機', category: '標識・信号', color: '#f87171' },
+    'fire hydrant': { label: '消火栓', category: '設備', color: '#f87171' },
+    'stop sign': { label: '標識（止まれ等）', category: '標識・信号', color: '#ef4444' },
+    'parking meter': { label: 'パーキング設備', category: '設備', color: '#f87171' },
+    bench: { label: 'ベンチ', category: '家具・設置物', color: '#c084fc' },
+    chair: { label: '椅子', category: '家具・設置物', color: '#c084fc' },
+    couch: { label: 'ソファ', category: '家具・設置物', color: '#c084fc' },
+    'potted plant': { label: '観葉植物', category: '植物', color: '#4ade80' },
+    bed: { label: 'ベッド', category: '家具・設置物', color: '#c084fc' },
+    'dining table': { label: 'テーブル', category: '家具・設置物', color: '#c084fc' },
+    toilet: { label: 'トイレ', category: '設備', color: '#c084fc' },
+    tv: { label: 'モニター・TV', category: '家電', color: '#a78bfa' },
+    laptop: { label: 'ノートPC', category: '家電', color: '#a78bfa' },
+    mouse: { label: 'マウス', category: '小物', color: '#94a3b8' },
+    remote: { label: 'リモコン', category: '小物', color: '#94a3b8' },
+    keyboard: { label: 'キーボード', category: '家電', color: '#a78bfa' },
+    'cell phone': { label: 'スマホ', category: '小物', color: '#a78bfa' },
+    backpack: { label: 'リュック', category: '荷物', color: '#f472b6' },
+    umbrella: { label: '傘', category: '小物', color: '#f472b6' },
+    handbag: { label: 'バッグ', category: '荷物', color: '#f472b6' },
+    suitcase: { label: 'スーツケース', category: '荷物', color: '#f472b6' },
+    bottle: { label: 'ボトル', category: '小物', color: '#2dd4bf' },
+    cup: { label: 'カップ', category: '小物', color: '#2dd4bf' },
+    book: { label: '本', category: '小物', color: '#94a3b8' },
+    clock: { label: '時計', category: '設備', color: '#94a3b8' },
   };
 
-  let particles = [];
-
-  // デモ用の電柱・看板・途切れる道路
-  const demoPoles = [];
-  for (let i = 0; i < 5; i++) {
-    demoPoles.push({
-      x: i * 0.34 + 0.1,
-      width: 0.017 + Math.random() * 0.008,
-      hasCrossarm: i % 2 === 0
-    });
+  function getClassInfo(name) {
+    if (CLASS_MAP[name]) return CLASS_MAP[name];
+    return { label: name, category: '物体', color: '#e2e8f0' };
   }
-  const demoSigns = [
-    { x: 0.36, y: 0.38, w: 0.16, h: 0.10, color: '#2b6cb0', label: '看板' },
-    { x: 0.88, y: 0.32, w: 0.18, h: 0.11, color: '#c53030', label: '案内板' },
-    { x: 1.32, y: 0.44, w: 0.15, h: 0.09, color: '#2f855a', label: '標識' }
-  ];
-  const demoBuildings = [];
-  for (let i = 0; i < 16; i++) {
-    demoBuildings.push({
-      x: i * 0.09,
-      w: 0.055 + Math.random() * 0.05,
-      h: 0.14 + Math.random() * 0.22,
-      tone: Math.floor(Math.random() * 3)
-    });
-  }
-  const demoGaps = [
-    { start: 0.62, width: 0.28 },
-    { start: 1.48, width: 0.28 }
-  ];
 
   function resize() {
     viewW = window.innerWidth;
@@ -547,1097 +585,689 @@
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
-    canvas.style.width = viewW + 'px';
-    canvas.style.height = viewH + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function clamp(v, min, max) {
-    return Math.max(min, Math.min(max, v));
-  }
-
-  function initScarf() {
-    hero.scarf = [];
-    for (let i = 0; i < 12; i++) {
-      hero.scarf.push({ x: hero.x * viewW, y: hero.y * viewH - 44 });
-    }
-  }
-  initScarf();
-
   function showError(msg) {
-    errBox.style.display = 'block';
-    errBox.textContent = msg;
+    errorBanner.textContent = msg;
+    errorBanner.style.display = 'block';
   }
-
   function clearError() {
-    errBox.style.display = 'none';
-    errBox.textContent = '';
+    errorBanner.style.display = 'none';
   }
 
-  function stopCamera() {
-    if (stream) {
-      stream.getTracks().forEach(t => t.stop());
-      stream = null;
+  function setAiStatus(text, state) {
+    aiStatusText.textContent = text;
+    aiDot.classList.remove('ready', 'error');
+    if (state === 'ready') aiDot.classList.add('ready');
+    if (state === 'error') aiDot.classList.add('error');
+  }
+
+  async function loadAiModel() {
+    if (aiReady || aiLoading) return;
+    aiLoading = true;
+    setAiStatus('AIモデル読込中…', 'loading');
+
+    // Wait briefly for deferred scripts if needed
+    let waited = 0;
+    while ((typeof window.tf === 'undefined' || typeof window.cocoSsd === 'undefined') && waited < 6000) {
+      await new Promise((r) => setTimeout(r, 200));
+      waited += 200;
     }
-    cam.srcObject = null;
-    cam.style.display = 'none';
-  }
 
-  async function startCameraMode() {
-    clearError();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showError('このブラウザやURLではカメラが使えないみたい。HTTPSのURLで開くか、「車窓デモで試す」で遊んでみて！');
+    if (typeof window.cocoSsd === 'undefined') {
+      aiLoading = false;
+      setAiStatus('推定モードのみ（AI読込不可）', 'error');
       return;
     }
+
     try {
-      stopCamera();
-      const s = await navigator.mediaDevices.getUserMedia({
+      cocoModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+      aiReady = true;
+      aiLoading = false;
+      setAiStatus('AI検知準備完了', 'ready');
+    } catch (err) {
+      aiLoading = false;
+      setAiStatus('推定モードのみ（AI失敗）', 'error');
+    }
+  }
+
+  // Compute object-fit: cover mapping from source (sw x sh) to viewport (viewW x viewH)
+  function getCoverTransform(sw, sh) {
+    const scale = Math.max(viewW / sw, viewH / sh);
+    const drawW = sw * scale;
+    const drawH = sh * scale;
+    const offX = (viewW - drawW) / 2;
+    const offY = (viewH - drawH) / 2;
+    return { scale, drawW, drawH, offX, offY };
+  }
+
+  function iou(a, b) {
+    const x1 = Math.max(a.x, b.x);
+    const y1 = Math.max(a.y, b.y);
+    const x2 = Math.min(a.x + a.w, b.x + b.w);
+    const y2 = Math.min(a.y + a.h, b.y + b.h);
+    const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+    const union = a.w * a.h + b.w * b.h - inter;
+    return union > 0 ? inter / union : 0;
+  }
+
+  // Draw demo scene (street with wall, fence, signboard, floor/road, moving person & dog & car)
+  function drawDemoScene(dt) {
+    demoTime += dt;
+    const w = demoCanvas.width;
+    const h = demoCanvas.height;
+
+    // Sky
+    const sky = demoCtx.createLinearGradient(0, 0, 0, h * 0.62);
+    sky.addColorStop(0, '#3b82f6');
+    sky.addColorStop(1, '#bae6fd');
+    demoCtx.fillStyle = sky;
+    demoCtx.fillRect(0, 0, w, h * 0.62);
+
+    // Building wall (left/mid)
+    demoCtx.fillStyle = '#e2e8f0';
+    demoCtx.fillRect(0, h * 0.20, w * 0.46, h * 0.46);
+    demoCtx.fillStyle = '#cbd5e1';
+    demoCtx.fillRect(0, h * 0.20, w * 0.46, 12);
+
+    // Signboard on building wall
+    const sx = w * 0.14;
+    const sy = h * 0.26;
+    const sw = 180;
+    const sh = 66;
+    demoCtx.fillStyle = '#ef4444';
+    demoCtx.fillRect(sx, sy, sw, sh);
+    demoCtx.strokeStyle = '#ffffff';
+    demoCtx.lineWidth = 4;
+    demoCtx.strokeRect(sx + 4, sy + 4, sw - 8, sh - 8);
+    demoCtx.fillStyle = '#ffffff';
+    demoCtx.font = 'bold 28px sans-serif';
+    demoCtx.textAlign = 'center';
+    demoCtx.textBaseline = 'middle';
+    demoCtx.fillText('営業中', sx + sw / 2, sy + sh / 2);
+
+    // Metal grid fence (right side)
+    const fx = w * 0.49;
+    const fy = h * 0.41;
+    const fw = w * 0.48;
+    const fh = h * 0.25;
+    demoCtx.strokeStyle = '#475569';
+    demoCtx.lineWidth = 3;
+    demoCtx.strokeRect(fx, fy, fw, fh);
+    for (let x = fx; x <= fx + fw; x += 18) {
+      demoCtx.beginPath();
+      demoCtx.moveTo(x, fy);
+      demoCtx.lineTo(x, fy + fh);
+      demoCtx.stroke();
+    }
+    for (let y = fy; y <= fy + fh; y += 18) {
+      demoCtx.beginPath();
+      demoCtx.moveTo(fx, y);
+      demoCtx.lineTo(fx + fw, y);
+      demoCtx.stroke();
+    }
+
+    // Floor / sidewalk / road
+    demoCtx.fillStyle = '#94a3b8';
+    demoCtx.fillRect(0, h * 0.66, w, h * 0.08);
+    demoCtx.fillStyle = '#334155';
+    demoCtx.fillRect(0, h * 0.74, w, h * 0.26);
+    demoCtx.fillStyle = '#facc15';
+    const dashOffset = (demoTime * 60) % 100;
+    for (let x = -100; x < w + 100; x += 100) {
+      demoCtx.fillRect(x - dashOffset, h * 0.87, 48, 6);
+    }
+
+    // Moving stylized person (for demo preview boxes)
+    const px = 140 + ((demoTime * 48) % (w - 280));
+    const py = h * 0.48;
+    demoCtx.fillStyle = '#1e293b';
+    demoCtx.beginPath();
+    demoCtx.arc(px, py, 16, 0, Math.PI * 2);
+    demoCtx.fill();
+    demoCtx.fillStyle = '#0ea5e9';
+    demoCtx.fillRect(px - 15, py + 18, 30, 56);
+    demoCtx.fillStyle = '#0f172a';
+    demoCtx.fillRect(px - 13, py + 74, 10, 42);
+    demoCtx.fillRect(px + 3, py + 74, 10, 42);
+
+    // Moving stylized dog
+    const dx = w - 160 - ((demoTime * 36) % (w - 300));
+    const dy = h * 0.64;
+    demoCtx.fillStyle = '#b45309';
+    demoCtx.fillRect(dx - 24, dy, 48, 22);
+    demoCtx.fillRect(dx - 34, dy - 10, 18, 18);
+    demoCtx.fillRect(dx - 22, dy + 22, 7, 16);
+    demoCtx.fillRect(dx + 14, dy + 22, 7, 16);
+  }
+
+  // Run lightweight region estimation for non-COCO classes: 床, 壁, フェンス, 看板候補
+  function analyzeRegions(srcEl, sw, sh, existingAiBoxes) {
+    procCtx.drawImage(srcEl, 0, 0, procW, procH);
+    const img = procCtx.getImageData(0, 0, procW, procH);
+    const data = img.data;
+
+    // Grayscale & saturation arrays
+    const gray = new Float32Array(procW * procH);
+    const sat = new Float32Array(procW * procH);
+    for (let i = 0; i < procW * procH; i++) {
+      const r = data[i * 4];
+      const g = data[i * 4 + 1];
+      const b = data[i * 4 + 2];
+      gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      sat[i] = mx > 0 ? (mx - mn) / mx : 0;
+    }
+
+    // Sobel-like vertical & horizontal edge maps
+    const gx = new Float32Array(procW * procH);
+    const gy = new Float32Array(procW * procH);
+    const mag = new Float32Array(procW * procH);
+    for (let y = 1; y < procH - 1; y++) {
+      for (let x = 1; x < procW - 1; x++) {
+        const idx = y * procW + x;
+        const dx = Math.abs(gray[idx + 1] - gray[idx - 1]);
+        const dy = Math.abs(gray[idx + procW] - gray[idx - procW]);
+        gx[idx] = dx;
+        gy[idx] = dy;
+        mag[idx] = dx + dy;
+      }
+    }
+
+    const tr = getCoverTransform(sw, sh);
+    const results = [];
+
+    // Grid 20 x 12
+    const gw = 20;
+    const gh = 12;
+    const cw = procW / gw;
+    const ch = procH / gh;
+
+    const cellEdge = new Float32Array(gw * gh);
+    const cellGX = new Float32Array(gw * gh);
+    const cellGY = new Float32Array(gw * gh);
+    const cellSat = new Float32Array(gw * gh);
+    const cellGray = new Float32Array(gw * gh);
+
+    for (let cy = 0; cy < gh; cy++) {
+      for (let cx = 0; cx < gw; cx++) {
+        let sE = 0, sX = 0, sY = 0, sS = 0, sG = 0, n = 0;
+        const y0 = Math.floor(cy * ch);
+        const y1 = Math.floor((cy + 1) * ch);
+        const x0 = Math.floor(cx * cw);
+        const x1 = Math.floor((cx + 1) * cw);
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const idx = y * procW + x;
+            sE += mag[idx];
+            sX += gx[idx];
+            sY += gy[idx];
+            sS += sat[idx];
+            sG += gray[idx];
+            n++;
+          }
+        }
+        const ci = cy * gw + cx;
+        cellEdge[ci] = sE / Math.max(1, n);
+        cellGX[ci] = sX / Math.max(1, n);
+        cellGY[ci] = sY / Math.max(1, n);
+        cellSat[ci] = sS / Math.max(1, n);
+        cellGray[ci] = sG / Math.max(1, n);
+      }
+    }
+
+    function cellToViewBox(minX, minY, maxX, maxY) {
+      const sx0 = (minX / gw) * sw;
+      const sy0 = (minY / gh) * sh;
+      const sx1 = ((maxX + 1) / gw) * sw;
+      const sy1 = ((maxY + 1) / gh) * sh;
+      return {
+        x: tr.offX + sx0 * tr.scale,
+        y: tr.offY + sy0 * tr.scale,
+        w: (sx1 - sx0) * tr.scale,
+        h: (sy1 - sy0) * tr.scale,
+      };
+    }
+
+    // Helper: connected components on boolean mask
+    function findClusters(mask, minCells) {
+      const vis = new Uint8Array(gw * gh);
+      const clusters = [];
+      for (let y = 0; y < gh; y++) {
+        for (let x = 0; x < gw; x++) {
+          const i = y * gw + x;
+          if (!mask[i] || vis[i]) continue;
+          const q = [i];
+          vis[i] = 1;
+          let minX = x, maxX = x, minY = y, maxY = y, count = 0;
+          while (q.length) {
+            const cur = q.pop();
+            const cx = cur % gw;
+            const cy = Math.floor(cur / gw);
+            count++;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+            for (const [dx, dy] of dirs) {
+              const nx = cx + dx;
+              const ny = cy + dy;
+              if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
+                const ni = ny * gw + nx;
+                if (mask[ni] && !vis[ni]) {
+                  vis[ni] = 1;
+                  q.push(ni);
+                }
+              }
+            }
+          }
+          if (count >= minCells) {
+            clusters.push({ minX, minY, maxX, maxY, count });
+          }
+        }
+      }
+      return clusters;
+    }
+
+    // 1. Floor (床・地面 推定): lower 4 rows, relatively low edge variance
+    if (showFloorWall) {
+      let floorCount = 0;
+      for (let y = 8; y < gh; y++) {
+        for (let x = 0; x < gw; x++) {
+          const ci = y * gw + x;
+          if (cellEdge[ci] < 24) floorCount++;
+        }
+      }
+      if (floorCount >= 22) {
+        results.push({
+          ...cellToViewBox(0, 8, gw - 1, gh - 1),
+          label: '床・地面（推定）',
+          category: '床',
+          color: '#34d399',
+          source: 'est',
+        });
+      }
+
+      // 2. Wall (壁 推定): mid-upper rows (2..7), uniform low-edge region, not overly sky-blue saturated
+      const wallMask = new Uint8Array(gw * gh);
+      for (let y = 2; y <= 7; y++) {
+        for (let x = 0; x < gw; x++) {
+          const ci = y * gw + x;
+          if (cellEdge[ci] < 13 && cellSat[ci] < 0.28) {
+            wallMask[ci] = 1;
+          }
+        }
+      }
+      const wallClusters = findClusters(wallMask, 14)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 2);
+      for (const c of wallClusters) {
+        const box = cellToViewBox(c.minX, c.minY, c.maxX, c.maxY);
+        if (box.w > 70 && box.h > 50) {
+          results.push({
+            ...box,
+            label: '壁（推定）',
+            category: '壁',
+            color: '#94a3b8',
+            source: 'est',
+          });
+        }
+      }
+    }
+
+    // 3. Fence (フェンス候補): dense balanced grid edges (both gx and gy strong)
+    if (showSignFence) {
+      const fenceMask = new Uint8Array(gw * gh);
+      for (let y = 3; y <= 9; y++) {
+        for (let x = 0; x < gw; x++) {
+          const ci = y * gw + x;
+          const balance = Math.min(cellGX[ci], cellGY[ci]) / Math.max(1, Math.max(cellGX[ci], cellGY[ci]));
+          if (cellEdge[ci] > 28 && balance > 0.52 && cellSat[ci] < 0.35) {
+            fenceMask[ci] = 1;
+          }
+        }
+      }
+      const fenceClusters = findClusters(fenceMask, 6)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 2);
+      for (const c of fenceClusters) {
+        const box = cellToViewBox(c.minX, c.minY, c.maxX, c.maxY);
+        if (!existingAiBoxes.some((a) => iou(a, box) > 0.35)) {
+          results.push({
+            ...box,
+            label: 'フェンス（推定）',
+            category: 'フェンス',
+            color: '#eab308',
+            source: 'est',
+          });
+        }
+      }
+
+      // 4. Signboard (看板候補): upper/mid rows, high saturation + clear border edge
+      const signMask = new Uint8Array(gw * gh);
+      for (let y = 1; y <= 7; y++) {
+        for (let x = 0; x < gw; x++) {
+          const ci = y * gw + x;
+          if (cellSat[ci] > 0.42 && cellEdge[ci] > 16) {
+            signMask[ci] = 1;
+          }
+        }
+      }
+      const signClusters = findClusters(signMask, 3)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 3);
+      for (const c of signClusters) {
+        const box = cellToViewBox(c.minX, c.minY, c.maxX, c.maxY);
+        if (box.w < viewW * 0.65 && box.h < viewH * 0.55) {
+          if (!existingAiBoxes.some((a) => iou(a, box) > 0.30)) {
+            results.push({
+              ...box,
+              label: '看板（推定）',
+              category: '看板',
+              color: '#facc15',
+              source: 'est',
+            });
+          }
+        }
+      }
+    }
+
+    return results;
+  }
+
+  async function maybeRunAi(srcEl, sw, sh, now) {
+    if (!showAi || !aiReady || aiBusy || !cocoModel) return;
+    if (now - lastAiTime < 160) return; // ~6 Hz AI inference for smooth iPhone battery/FPS
+    aiBusy = true;
+    lastAiTime = now;
+
+    try {
+      const preds = await cocoModel.detect(srcEl, 12, minConf);
+      const tr = getCoverTransform(sw, sh);
+      aiBoxes = preds.map((p) => {
+        const [bx, by, bw, bh] = p.bbox;
+        const info = getClassInfo(p.class);
+        return {
+          x: tr.offX + bx * tr.scale,
+          y: tr.offY + by * tr.scale,
+          w: bw * tr.scale,
+          h: bh * tr.scale,
+          label: info.label,
+          category: info.category,
+          color: info.color,
+          score: p.score,
+          source: 'ai',
+        };
+      });
+    } catch (e) {
+      // Keep previous boxes silently
+    } finally {
+      aiBusy = false;
+    }
+  }
+
+  function drawBox(b) {
+    ctx.save();
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = b.source === 'ai' ? 3 : 2;
+    if (b.source === 'est') {
+      ctx.setLineDash([7, 5]);
+      ctx.globalAlpha = 0.88;
+    }
+
+    // Main rectangle
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+    // Subtle fill tint
+    ctx.fillStyle = b.color;
+    ctx.globalAlpha = b.source === 'ai' ? 0.10 : 0.06;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+
+    // Corner accents for AI boxes
+    if (b.source === 'ai') {
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.lineWidth = 4;
+      const cl = Math.min(18, b.w * 0.25, b.h * 0.25);
+      // Top-left
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y + cl);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(b.x + cl, b.y);
+      // Top-right
+      ctx.moveTo(b.x + b.w - cl, b.y);
+      ctx.lineTo(b.x + b.w, b.y);
+      ctx.lineTo(b.x + b.w, b.y + cl);
+      // Bottom-left
+      ctx.moveTo(b.x, b.y + b.h - cl);
+      ctx.lineTo(b.x, b.y + b.h);
+      ctx.lineTo(b.x + cl, b.y + b.h);
+      // Bottom-right
+      ctx.moveTo(b.x + b.w - cl, b.y + b.h);
+      ctx.lineTo(b.x + b.w, b.y + b.h);
+      ctx.lineTo(b.x + b.w, b.y + b.h - cl);
+      ctx.stroke();
+    }
+
+    // Label tag
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    const txt = b.source === 'ai'
+      ? `${b.label} ${Math.round(b.score * 100)}%`
+      : b.label;
+    ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    const tw = ctx.measureText(txt).width;
+    const padX = 7;
+    const tagH = 22;
+    const tagW = tw + padX * 2;
+    const tx = Math.max(4, Math.min(viewW - tagW - 4, b.x));
+    const ty = b.y > tagH + 4 ? b.y - tagH - 2 : b.y + 4;
+
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.86)';
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(tx, ty, tagW, tagH, 6) : ctx.rect(tx, ty, tagW, tagH);
+    ctx.fill();
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(txt, tx + padX, ty + tagH / 2 + 0.5);
+    ctx.restore();
+  }
+
+  function updateSummary(allBoxes) {
+    const counts = new Map();
+    for (const b of allBoxes) {
+      counts.set(b.category, (counts.get(b.category) || 0) + 1);
+    }
+    if (counts.size === 0) {
+      detectedSummary.innerHTML = '<span class="sum-chip">検出なし</span>';
+      return;
+    }
+    const html = [];
+    for (const [cat, cnt] of counts.entries()) {
+      html.push(`<span class="sum-chip">${cat}: ${cnt}</span>`);
+    }
+    detectedSummary.innerHTML = html.join('');
+  }
+
+  function renderFrame(now) {
+    if (!running) return;
+    rafId = requestAnimationFrame(renderFrame);
+
+    const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    // FPS counter
+    fpsFrames++;
+    if (now - fpsLast >= 600) {
+      const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+      fpsPill.textContent = paused ? '停止中' : `${fps} FPS`;
+      fpsFrames = 0;
+      fpsLast = now;
+    }
+
+    ctx.clearRect(0, 0, viewW, viewH);
+
+    let srcEl = null;
+    let sw = 0;
+    let sh = 0;
+
+    if (mode === 'camera') {
+      if (paused) {
+        if (freezeCanvas.width > 0) {
+          const tr = getCoverTransform(freezeCanvas.width, freezeCanvas.height);
+          ctx.drawImage(freezeCanvas, tr.offX, tr.offY, tr.drawW, tr.drawH);
+        }
+      } else if (videoEl.readyState >= 2) {
+        srcEl = videoEl;
+        sw = videoEl.videoWidth;
+        sh = videoEl.videoHeight;
+      }
+    } else if (mode === 'demo') {
+      if (!paused) drawDemoScene(dt);
+      srcEl = demoCanvas;
+      sw = demoCanvas.width;
+      sh = demoCanvas.height;
+      const tr = getCoverTransform(sw, sh);
+      ctx.drawImage(demoCanvas, tr.offX, tr.offY, tr.drawW, tr.drawH);
+    }
+
+    if (!paused && srcEl && sw > 0 && sh > 0) {
+      maybeRunAi(srcEl, sw, sh, now);
+      heurBoxes = analyzeRegions(srcEl, sw, sh, showAi ? aiBoxes : []);
+    }
+
+    // Draw order: floor/wall -> fence/sign -> AI objects (sharpest on top)
+    const activeEst = heurBoxes.filter((b) => {
+      if (b.category === '床' || b.category === '壁') return showFloorWall;
+      return showSignFence;
+    });
+    const activeAi = showAi ? aiBoxes : [];
+
+    for (const b of activeEst) drawBox(b);
+    for (const b of activeAi) drawBox(b);
+
+    updateSummary([...activeAi, ...activeEst]);
+  }
+
+  async function startCamera() {
+    clearError();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
           width: { ideal: 1280 },
-          height: { ideal: 720 }
+          height: { ideal: 720 },
         },
-        audio: false
+        audio: false,
       });
-      stream = s;
-      cam.srcObject = stream;
-      await cam.play();
-      cam.style.display = 'block';
-      beginGame('camera');
-    } catch (e) {
-      console.error(e);
-      if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) {
-        showError('カメラの許可がオフになってるよ。Safariのアドレスバー左から許可するか、デモモードで試してね。');
-      } else {
-        showError('カメラを起動できなかったよ（' + (e && e.name ? e.name : 'error') + '）。デモモードで試せるよ！');
-      }
+      videoEl.srcObject = stream;
+      await videoEl.play();
+      videoEl.style.display = 'block';
+      mode = 'camera';
+      enterActiveUi();
+      loadAiModel();
+    } catch (err) {
+      showError('カメラを起動できませんでした。Safariのカメラ許可を確認するか、下の「デモ映像で試す」を使ってください。');
     }
   }
 
-  function startDemoMode() {
+  function startDemo() {
     clearError();
-    stopCamera();
-    beginGame('demo');
+    videoEl.style.display = 'none';
+    mode = 'demo';
+    demoTime = 0;
+    enterActiveUi();
+    loadAiModel();
   }
 
-  function beginGame(nextMode) {
-    mode = nextMode;
+  function enterActiveUi() {
     running = true;
-    score = 0;
-    combo = 0;
-    comboTimer = 0;
-    actionText = '';
-    actionTextTimer = 0;
-    particles = [];
-    hero.afterimages = [];
-    hero.x = 0.26;
-    hero.y = 0.74;
-    hero.vx = 0.14;
-    hero.vy = 0;
-    hero.facing = direction;
-    hero.targetX = 0.62;
-    hero.grounded = true;
-    hero.onSign = null;
-    hero.state = 'run';
-    hero.jumpsLeft = 2;
-    hero.swingActive = false;
-    hero.swingCooldown = 0;
-    hero.jumpCooldown = 0;
-    hero.roamTimer = 1.1;
-    smoothRoadY = 0.74;
-    hasRoad = true;
-    initScarf();
-
-    modeBadge.textContent = mode === 'camera' ? 'AR CAMERA v3' : 'DEMO WINDOW v3';
-    btnSwitchMode.textContent = mode === 'camera' ? 'デモ切替' : 'カメラ切替';
-    scoreVal.textContent = '0';
-
-    startOverlay.classList.add('hidden');
-    hud.classList.add('visible');
-    bottomBar.classList.add('visible');
-
-    lastTime = performance.now();
-    if (!rafId) rafId = requestAnimationFrame(loop);
+    paused = false;
+    pauseBtn.textContent = '一時停止';
+    pauseBtn.classList.remove('active');
+    aiBoxes = [];
+    heurBoxes = [];
+    startScreen.style.display = 'none';
+    hudTop.style.display = 'flex';
+    hudBottom.style.display = 'flex';
+    lastFrameTime = performance.now();
+    fpsLast = performance.now();
+    fpsFrames = 0;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(renderFrame);
   }
 
-  function backToMenu() {
+  function stopAll() {
     running = false;
-    mode = 'idle';
-    stopCamera();
-    startOverlay.classList.remove('hidden');
-    hud.classList.remove('visible');
-    bottomBar.classList.remove('visible');
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    if (stream) {
+      for (const t of stream.getTracks()) t.stop();
+      stream = null;
+    }
+    videoEl.srcObject = null;
+    mode = null;
+    hudTop.style.display = 'none';
+    hudBottom.style.display = 'none';
+    startScreen.style.display = 'flex';
+    settingsPanel.classList.remove('open');
+    clearError();
   }
 
-  function addScore(pts, label) {
-    combo += 1;
-    comboTimer = 2.6;
-    score += pts * Math.min(combo, 10);
-    scoreVal.textContent = String(score);
-    if (label) {
-      actionText = label;
-      actionTextTimer = 0.68;
+  // Event bindings
+  startCamBtn.addEventListener('click', startCamera);
+  startDemoBtn.addEventListener('click', startDemo);
+  backBtn.addEventListener('click', stopAll);
+
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.textContent = paused ? '再開' : '一時停止';
+    pauseBtn.classList.toggle('active', paused);
+    if (paused && mode === 'camera' && videoEl.readyState >= 2) {
+      freezeCanvas.width = videoEl.videoWidth;
+      freezeCanvas.height = videoEl.videoHeight;
+      freezeCtx.drawImage(videoEl, 0, 0);
+      videoEl.style.display = 'none';
+    } else if (!paused && mode === 'camera') {
+      videoEl.style.display = 'block';
     }
-  }
-
-  function spawnParticles(x, y, count, color, speedScale = 1) {
-    for (let i = 0; i < count; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = (40 + Math.random() * 140) * speedScale;
-      particles.push({
-        x, y,
-        vx: Math.cos(ang) * spd - hero.facing * 50,
-        vy: Math.sin(ang) * spd - 25,
-        life: 0.22 + Math.random() * 0.28,
-        maxLife: 0.5,
-        size: 1.8 + Math.random() * 2.8,
-        color
-      });
-    }
-  }
-
-  // 糸アンカー（看板の上辺や電柱を優先！）
-  function findWebAnchor(preferX) {
-    let best = null;
-    let bestScore = -999;
-
-    // 1. 看板
-    for (const s of detectedSigns) {
-      const ax = s.x + s.w * 0.5;
-      const ay = s.y + s.h * 0.2;
-      const dist = Math.abs(ax - hero.x);
-      const bias = preferX != null ? -Math.abs(ax - preferX) * 0.9 : 0;
-      const sc = s.strength * 1.4 - dist * 0.8 + bias;
-      if (ax > SAFE_MIN_X && ax < SAFE_MAX_X && ay > SAFE_MIN_Y - 0.04 && ay < 0.65 && sc > bestScore) {
-        bestScore = sc;
-        best = { xNorm: ax, yNorm: ay, type: 'sign' };
-      }
-    }
-
-    // 2. 電柱
-    for (const p of detectedPoles) {
-      const dist = Math.abs(p.xNorm - hero.x);
-      const bias = preferX != null ? -Math.abs(p.xNorm - preferX) * 0.9 : 0;
-      const sc = p.strength * 1.2 - dist * 0.9 + bias;
-      if (p.xNorm > SAFE_MIN_X && p.xNorm < SAFE_MAX_X && sc > bestScore) {
-        bestScore = sc;
-        best = { xNorm: p.xNorm, yNorm: 0.25, type: 'pole' };
-      }
-    }
-
-    if (!best) {
-      const tx = preferX != null ? preferX : (hero.x + (hero.x > 0.55 ? -0.26 : 0.26));
-      best = { xNorm: clamp(tx, SAFE_MIN_X + 0.05, SAFE_MAX_X - 0.05), yNorm: 0.26, type: 'air' };
-    }
-    return best;
-  }
-
-  function startSwing(anchor, label = '糸スイング!') {
-    const a = anchor || findWebAnchor(null);
-    hero.swingActive = true;
-    hero.grounded = false;
-    hero.onSign = null;
-    hero.state = 'swing';
-    hero.swingAnchorX = a.xNorm;
-    hero.swingAnchorY = a.yNorm;
-    hero.swingTimer = 0;
-    hero.swingMaxTimer = 0.54;
-    hero.swingCooldown = 0.72;
-    hero.facing = a.xNorm >= hero.x ? 1 : -1;
-    hero.squashX = 0.84;
-    hero.squashY = 1.2;
-    spawnParticles(a.xNorm * viewW, a.yNorm * viewH, 10, '#c8f4ff', 1.15);
-    addScore(25, label);
-  }
-
-  function releaseSwing() {
-    hero.swingActive = false;
-    hero.state = 'jump';
-    hero.vy = -0.62;
-    hero.vx = hero.facing * 0.34;
-    hero.jumpsLeft = 1;
-  }
-
-  function doJump(vxTarget, label) {
-    if (hero.swingActive) {
-      releaseSwing();
-      return;
-    }
-    if (hero.jumpsLeft <= 0) return;
-
-    const first = hero.grounded || hero.jumpsLeft === 2;
-    hero.vy = first ? -1.12 : -0.92;
-    hero.vx = vxTarget != null ? vxTarget : hero.facing * 0.26;
-    hero.grounded = false;
-    hero.onSign = null;
-    hero.state = 'jump';
-    hero.jumpsLeft = first ? 1 : 0;
-    hero.jumpCooldown = 0.28;
-    hero.squashX = 0.8;
-    hero.squashY = 1.24;
-    spawnParticles(hero.x * viewW, hero.y * viewH, 7, 'rgba(255,255,255,0.88)', 0.9);
-    if (label) addScore(15, label);
-  }
-
-  // 車載向け：道路・電柱・看板（矩形クラスタ）をリアルタイム検出
-  function analyzeCameraFrame() {
-    if (cam.readyState < 2 || !cam.videoWidth || !cam.videoHeight) return;
-
-    const vw = cam.videoWidth;
-    const vh = cam.videoHeight;
-    const screenAspect = viewW / viewH;
-    const videoAspect = vw / vh;
-    let sx = 0, sy = 0, sw = vw, sh = vh;
-    if (videoAspect > screenAspect) {
-      sw = vh * screenAspect;
-      sx = (vw - sw) * 0.5;
-    } else {
-      sh = vw / screenAspect;
-      sy = (vh - sh) * 0.5;
-    }
-
-    offCtx.drawImage(cam, sx, sy, sw, sh, 0, 0, ANALYZE_W, ANALYZE_H);
-    const data = offCtx.getImageData(0, 0, ANALYZE_W, ANALYZE_H).data;
-
-    const lum = new Float32Array(ANALYZE_W * ANALYZE_H);
-    const sat = new Float32Array(ANALYZE_W * ANALYZE_H);
-    for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
-      const r = data[p], g = data[p + 1], b = data[p + 2];
-      lum[i] = r * 0.299 + g * 0.587 + b * 0.114;
-      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      sat[i] = mx > 0 ? (mx - mn) / mx : 0;
-    }
-
-    const thresh = Math.max(12, 66 - sensitivity * 0.62);
-    const rowEdgeSum = new Float32Array(ANALYZE_H);
-    const colEdgeSum = new Float32Array(ANALYZE_W);
-    const cellEdge = new Float32Array(GRID_W * GRID_H);
-    const cellSat = new Float32Array(GRID_W * GRID_H);
-    const cellCnt = new Float32Array(GRID_W * GRID_H);
-    edgePoints = [];
-
-    let footEdgeSum = 0;
-    const footMinX = Math.floor(clamp((hero.x - 0.16) * ANALYZE_W, 2, ANALYZE_W - 3));
-    const footMaxX = Math.floor(clamp((hero.x + 0.16) * ANALYZE_W, 3, ANALYZE_W - 2));
-
-    for (let y = 1; y < ANALYZE_H - 1; y++) {
-      const gyCell = Math.min(GRID_H - 1, Math.floor((y / ANALYZE_H) * GRID_H));
-      for (let x = 1; x < ANALYZE_W - 1; x++) {
-        const idx = y * ANALYZE_W + x;
-        const gx = Math.abs(lum[idx + 1] - lum[idx - 1]);
-        const gy = Math.abs(lum[idx + ANALYZE_W] - lum[idx - ANALYZE_W]);
-        const gxCell = Math.min(GRID_W - 1, Math.floor((x / ANALYZE_W) * GRID_W));
-        const cIdx = gyCell * GRID_W + gxCell;
-
-        cellEdge[cIdx] += (gx + gy) * 0.5;
-        cellSat[cIdx] += sat[idx];
-        cellCnt[cIdx] += 1;
-
-        if (gy > thresh && gy > gx * 1.1) {
-          rowEdgeSum[y] += gy;
-          if (x >= footMinX && x <= footMaxX && y >= Math.floor(ANALYZE_H * 0.5) && y <= Math.floor(ANALYZE_H * 0.88)) {
-            footEdgeSum += gy;
-          }
-          if (x % 5 === 0 && y > ANALYZE_H * 0.35 && y < ANALYZE_H * 0.9) {
-            edgePoints.push({ x: x / ANALYZE_W, y: y / ANALYZE_H, type: 'h' });
-          }
-        }
-        if (gx > thresh && gx > gy * 1.15) {
-          colEdgeSum[x] += gx;
-          if (y % 5 === 0 && y > ANALYZE_H * 0.14 && y < ANALYZE_H * 0.84) {
-            edgePoints.push({ x: x / ANALYZE_W, y: y / ANALYZE_H, type: 'v' });
-          }
-        }
-      }
-    }
-
-    // 1. 道路・ガードレール検出（下半分でエッジ連続性の高いライン＋低彩度路面傾向）
-    const minRow = Math.floor(ANALYZE_H * 0.50);
-    const maxRow = Math.floor(ANALYZE_H * 0.85);
-    let bestRow = Math.floor(ANALYZE_H * 0.75);
-    let bestScore = 0;
-
-    for (let y = minRow; y <= maxRow; y++) {
-      const s = rowEdgeSum[y] / ANALYZE_W;
-      // 少し下側（0.74付近）が車載視点で道路・ガードレールが出やすい
-      const w = 1.0 - Math.abs(y / ANALYZE_H - 0.74) * 0.45;
-      const sc = s * w;
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestRow = y;
-      }
-    }
-
-    const footStrength = footEdgeSum / Math.max(1, footMaxX - footMinX);
-    if (bestScore > thresh * 0.20 && footStrength > thresh * 0.14) {
-      hasRoad = true;
-      roadY = clamp(bestRow / ANALYZE_H, 0.52, 0.83);
-    } else {
-      hasRoad = false;
-    }
-
-    // 2. 電柱（細い縦エッジピーク）
-    const poles = [];
-    const poleMin = thresh * 0.30;
-    let x = 2;
-    while (x < ANALYZE_W - 2) {
-      const cs = colEdgeSum[x] / ANALYZE_H;
-      if (cs > poleMin) {
-        let peakX = x, peakS = cs, endX = x;
-        while (endX < ANALYZE_W - 2 && colEdgeSum[endX] / ANALYZE_H > poleMin * 0.72) {
-          const v = colEdgeSum[endX] / ANALYZE_H;
-          if (v > peakS) { peakS = v; peakX = endX; }
-          endX++;
-        }
-        const width = endX - x;
-        if (width >= 1 && width <= 15) {
-          poles.push({
-            xNorm: peakX / ANALYZE_W,
-            widthNorm: Math.max(0.012, width / ANALYZE_W),
-            strength: Math.min(1, peakS / (thresh * 1.2))
-          });
-        }
-        x = endX + 3;
-      } else {
-        x++;
-      }
-    }
-    detectedPoles = poles.sort((a, b) => b.strength - a.strength).slice(0, 6);
-
-    // 3. 看板・標識候補（上〜中段でエッジ密度＆彩度が高い四角いセル塊を結合）
-    const hot = new Uint8Array(GRID_W * GRID_H);
-    const edgeGate = thresh * 0.48;
-    for (let gy = 1; gy < GRID_H - 4; gy++) {
-      for (let gx = 1; gx < GRID_W - 1; gx++) {
-        const i = gy * GRID_W + gx;
-        const avgE = cellEdge[i] / Math.max(1, cellCnt[i]);
-        const avgS = cellSat[i] / Math.max(1, cellCnt[i]);
-        // 文字や枠がある看板はエッジが強く、さらに彩度がある標識は高スコア
-        if (avgE > edgeGate || (avgE > edgeGate * 0.65 && avgS > 0.28)) {
-          hot[i] = 1;
-        }
-      }
-    }
-
-    const visited = new Uint8Array(GRID_W * GRID_H);
-    const signs = [];
-    for (let gy = 1; gy < GRID_H - 4; gy++) {
-      for (let gx = 1; gx < GRID_W - 1; gx++) {
-        const startIdx = gy * GRID_W + gx;
-        if (!hot[startIdx] || visited[startIdx]) continue;
-        // BFSで連結クラスタ
-        const q = [[gx, gy]];
-        visited[startIdx] = 1;
-        let minX = gx, maxX = gx, minY = gy, maxY = gy, count = 0, strSum = 0;
-        while (q.length) {
-          const [cx, cy] = q.pop();
-          count++;
-          strSum += cellEdge[cy * GRID_W + cx] / Math.max(1, cellCnt[cy * GRID_W + cx]);
-          minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
-          minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
-          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-            const nx = cx + dx, ny = cy + dy;
-            if (nx >= 1 && nx < GRID_W - 1 && ny >= 1 && ny < GRID_H - 4) {
-              const ni = ny * GRID_W + nx;
-              if (hot[ni] && !visited[ni]) {
-                visited[ni] = 1;
-                q.push([nx, ny]);
-              }
-            }
-          }
-        }
-        const cw = (maxX - minX + 1) / GRID_W;
-        const ch = (maxY - minY + 1) / GRID_H;
-        // 画面全体を覆う壁ではなく、ちょうど乗れるサイズの看板・標識っぽい塊だけ採用
-        if (count >= 2 && count <= 14 && cw >= 0.08 && cw <= 0.34 && ch >= 0.06 && ch <= 0.24) {
-          signs.push({
-            x: minX / GRID_W,
-            y: minY / GRID_H,
-            w: cw,
-            h: ch,
-            strength: Math.min(1, (strSum / count) / (thresh * 1.1)),
-            label: '看板候補'
-          });
-        }
-      }
-    }
-    detectedSigns = signs.sort((a, b) => b.strength - a.strength).slice(0, 4);
-  }
-
-  // デモ用の車窓背景
-  function updateAndDrawDemo(dt) {
-    const speed = 0.50;
-    demoScroll += dt * speed * direction;
-
-    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
-    sky.addColorStop(0, '#16203d');
-    sky.addColorStop(0.46, '#4d3566');
-    sky.addColorStop(0.70, '#d86662');
-    sky.addColorStop(0.84, '#f7b267');
-    sky.addColorStop(1, '#141926');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    // 太陽
-    const sunGrad = ctx.createRadialGradient(viewW * 0.72, viewH * 0.55, 10, viewW * 0.72, viewH * 0.55, viewW * 0.24);
-    sunGrad.addColorStop(0, 'rgba(255, 246, 218, 0.92)');
-    sunGrad.addColorStop(0.32, 'rgba(255, 190, 120, 0.38)');
-    sunGrad.addColorStop(1, 'rgba(255, 120, 90, 0)');
-    ctx.fillStyle = sunGrad;
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    // 遠くの山
-    ctx.fillStyle = '#2d2444';
-    ctx.beginPath();
-    ctx.moveTo(0, viewH);
-    for (let i = 0; i <= 12; i++) {
-      const mx = (i / 12) * viewW;
-      const wave = Math.sin(i * 0.9 + demoScroll * 0.55) * 26 + Math.cos(i * 1.7) * 14;
-      ctx.lineTo(mx, viewH * 0.67 + wave);
-    }
-    ctx.lineTo(viewW, viewH);
-    ctx.closePath();
-    ctx.fill();
-
-    // 建物
-    const groundY = viewH * 0.75;
-    ctx.fillStyle = '#1b192d';
-    for (const b of demoBuildings) {
-      let bx = ((b.x - demoScroll * 0.45) % 1.44 + 1.44) % 1.44 - 0.2;
-      const rx = bx * viewW, rw = b.w * viewW, rh = b.h * viewH;
-      ctx.fillRect(rx, groundY - rh, rw, rh);
-    }
-
-    // 電柱
-    detectedPoles = [];
-    for (const p of demoPoles) {
-      p.x -= dt * 0.62 * direction;
-      if (direction === 1 && p.x < -0.1) p.x = 1.15 + Math.random() * 0.14;
-      if (direction === -1 && p.x > 1.15) p.x = -0.1 - Math.random() * 0.14;
-      const px = p.x * viewW, pw = Math.max(10, p.width * viewW);
-      ctx.fillStyle = '#10121e';
-      ctx.fillRect(px - pw / 2, viewH * 0.14, pw, viewH * 0.86);
-      if (p.hasCrossarm) ctx.fillRect(px - pw * 2.2, viewH * 0.24, pw * 4.4, 6);
-      detectedPoles.push({ xNorm: p.x, widthNorm: pw / viewW, strength: 0.92 });
-    }
-
-    // 看板（棒人間が実際に飛び乗れる！）
-    detectedSigns = [];
-    for (const s of demoSigns) {
-      s.x -= dt * 0.34 * direction;
-      if (direction === 1 && s.x + s.w < -0.1) s.x = 1.12 + Math.random() * 0.25;
-      if (direction === -1 && s.x > 1.12) s.x = -0.25 - Math.random() * 0.25;
-      const rx = s.x * viewW, ry = s.y * viewH, rw = s.w * viewW, rh = s.h * viewH;
-      // 支柱
-      ctx.fillStyle = '#202433';
-      ctx.fillRect(rx + rw * 0.5 - 3, ry + rh, 6, viewH - (ry + rh));
-      // 看板本体
-      ctx.fillStyle = s.color;
-      ctx.beginPath();
-      ctx.roundRect(rx, ry, rw, rh, 6);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 12px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(s.label, rx + rw * 0.5, ry + rh * 0.58);
-      detectedSigns.push({ x: s.x, y: s.y, w: s.w, h: s.h, strength: 0.96, label: s.label });
-    }
-
-    // 道路・ガードレール（途切れ区間あり）
-    const cycle = 2.0;
-    const isInGap = (sx) => {
-      const wx = ((sx + demoScroll * 1.4) % cycle + cycle) % cycle;
-      return demoGaps.some(g => wx >= g.start && wx <= g.start + g.width);
-    };
-    const segs = 48;
-    for (let i = 0; i < segs; i++) {
-      const x0 = i / segs, x1 = (i + 1) / segs;
-      if (isInGap((x0 + x1) * 0.5)) continue;
-      const rx = x0 * viewW, rw = (x1 - x0) * viewW + 1;
-      ctx.fillStyle = '#1d2230';
-      ctx.fillRect(rx, groundY + 6, rw, viewH - groundY);
-      ctx.fillStyle = '#d8dee9';
-      ctx.fillRect(rx, groundY - 3, rw, 8);
-    }
-    hasRoad = !isInGap(hero.x + hero.facing * 0.04);
-    roadY = 0.75;
-  }
-
-  // スピード線
-  function drawSpeedLines(dt) {
-    ctx.save();
-    for (const l of speedLines) {
-      l.x -= dt * l.speed * direction;
-      if (direction === 1 && l.x + l.len < 0) { l.x = 1.05; l.y = 0.1 + Math.random() * 0.8; }
-      if (direction === -1 && l.x - l.len > 1) { l.x = -0.05; l.y = 0.1 + Math.random() * 0.8; }
-      ctx.strokeStyle = `rgba(255,255,255,${l.alpha * 0.8})`;
-      ctx.lineWidth = hero.swingActive ? 2.2 : 1.2;
-      ctx.beginPath();
-      const x1 = l.x * viewW, y1 = l.y * viewH;
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 + l.len * viewW * direction, y1);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // 認識枠オーバーレイ（道路・電柱・看板を見やすく表示）
-  function drawDetectionOverlay() {
-    if (!showOverlay) return;
-
-    if (mode === 'camera') {
-      for (const pt of edgePoints) {
-        ctx.fillStyle = pt.type === 'v' ? 'rgba(255,214,70,0.34)' : 'rgba(80,230,255,0.34)';
-        ctx.fillRect(pt.x * viewW, pt.y * viewH, 2.5, 2.5);
-      }
-    }
-
-    // 道路ライン
-    const gy = smoothRoadY * viewH;
-    ctx.save();
-    ctx.strokeStyle = hasRoad ? 'rgba(56, 232, 255, 0.9)' : 'rgba(255, 86, 118, 0.7)';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash(hasRoad ? [12, 6] : [4, 10]);
-    ctx.beginPath();
-    ctx.moveTo(0, gy);
-    ctx.lineTo(viewW, gy);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 電柱
-    for (const p of detectedPoles) {
-      const px = p.xNorm * viewW, pw = Math.max(8, p.widthNorm * viewW);
-      ctx.strokeStyle = 'rgba(255, 214, 70, 0.75)';
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(px - pw / 2, viewH * 0.16, pw, gy - viewH * 0.16 + 12);
-    }
-
-    // 看板ボックス（緑シアン）
-    for (const s of detectedSigns) {
-      const rx = s.x * viewW, ry = s.y * viewH, rw = s.w * viewW, rh = s.h * viewH;
-      ctx.strokeStyle = '#5ef2a8';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(rx, ry, rw, rh);
-      ctx.fillStyle = 'rgba(94, 242, 168, 0.14)';
-      ctx.fillRect(rx, ry, rw, rh);
-      ctx.fillStyle = '#5ef2a8';
-      ctx.font = '700 10px -apple-system, sans-serif';
-      ctx.fillText(s.label, rx + 4, Math.max(14, ry - 4));
-    }
-    ctx.restore();
-  }
-
-  // Alan Becker風スティックマンの自律AI＆物理（画面全体を使い切る！）
-  function updateHero(dt) {
-    if (hasRoad) {
-      smoothRoadY += (roadY - smoothRoadY) * Math.min(1, dt * 6);
-    }
-
-    if (hero.jumpCooldown > 0) hero.jumpCooldown -= dt;
-    if (hero.swingCooldown > 0) hero.swingCooldown -= dt;
-    if (hero.roamTimer > 0) hero.roamTimer -= dt;
-    if (comboTimer > 0) {
-      comboTimer -= dt;
-      if (comboTimer <= 0) combo = 0;
-    }
-    if (actionTextTimer > 0) actionTextTimer -= dt;
-
-    // ステータス表示更新
-    statusLine.textContent = `道路:${hasRoad ? '検出' : 'なし'} / 看板:${detectedSigns.length} / 電柱:${detectedPoles.length}`;
-
-    // 画面内を縦横無尽にローミング（左右に大きくダッシュ！）
-    if (autoAI && hero.grounded && hero.roamTimer <= 0) {
-      hero.roamTimer = 0.85 + Math.random() * 1.1;
-      hero.targetX = 0.14 + Math.random() * 0.72;
-      // 近くに見つけた看板があれば積極的に飛び乗る／糸で飛ぶ！
-      if (detectedSigns.length > 0 && Math.random() < 0.65) {
-        const s = detectedSigns[Math.floor(Math.random() * detectedSigns.length)];
-        const sx = s.x + s.w * 0.5;
-        if (s.y < hero.y - 0.12 && hero.swingCooldown <= 0) {
-          startSwing({ xNorm: clamp(sx, SAFE_MIN_X, SAFE_MAX_X), yNorm: clamp(s.y + s.h * 0.25, SAFE_MIN_Y, 0.58) }, '看板キャッチ!');
-        } else if (hero.jumpCooldown <= 0) {
-          hero.facing = sx >= hero.x ? 1 : -1;
-          doJump((sx - hero.x) * 1.1, 'ジャンプ!');
-        }
-      }
-    }
-
-    // 地面がない場合はすぐ糸スイング！
-    if (autoAI && !hasRoad && !hero.onSign && !hero.swingActive && hero.swingCooldown <= 0) {
-      startSwing(findWebAnchor(hero.targetX), '糸スイング!');
-    }
-
-    // 電柱が近ければジャンプで飛び越え（wallkickっぽく跳ね返ることもある）
-    if (autoAI && hero.grounded && hero.jumpCooldown <= 0) {
-      for (const p of detectedPoles) {
-        const dx = (p.xNorm - hero.x) * hero.facing;
-        if (dx > 0.03 && dx < 0.11 && p.strength > 0.45) {
-          if (Math.random() < 0.35) {
-            hero.facing *= -1;
-            doJump(hero.facing * 0.34, '壁蹴り反転!');
-          } else {
-            doJump(hero.facing * 0.26, 'ヒョイッ!');
-          }
-          break;
-        }
-      }
-    }
-
-    if (hero.swingActive) {
-      hero.swingTimer += dt;
-      // アンカーも少し景色に沿って流れる
-      hero.swingAnchorX = clamp(hero.swingAnchorX - dt * 0.14 * direction, SAFE_MIN_X, SAFE_MAX_X);
-      const t = hero.swingTimer / hero.swingMaxTimer;
-      const dx = hero.swingAnchorX - hero.x;
-      const targetY = clamp(hero.swingAnchorY + 0.16 - Math.sin(t * Math.PI) * 0.14, SAFE_MIN_Y + 0.05, 0.68);
-      hero.x += dx * Math.min(1, dt * 4.4) + hero.facing * dt * 0.14;
-      hero.y += (targetY - hero.y) * Math.min(1, dt * 8.0);
-      hero.vy = 0;
-      if (hero.swingTimer >= hero.swingMaxTimer) {
-        releaseSwing();
-      }
-    } else {
-      // 地上走行時はターゲットXへキビキビ移動（画面全体を使う）
-      if (hero.grounded) {
-        const diff = hero.targetX - hero.x;
-        if (Math.abs(diff) > 0.03) {
-          hero.facing = diff > 0 ? 1 : -1;
-          const targetVx = Math.sign(diff) * Math.min(0.46, Math.max(0.22, Math.abs(diff) * 1.1));
-          hero.vx += (targetVx - hero.vx) * Math.min(1, dt * 10);
-        } else {
-          hero.vx += (direction * 0.14 - hero.vx) * Math.min(1, dt * 6);
-        }
-      }
-
-      const prevY = hero.y;
-      hero.x += hero.vx * dt;
-      hero.vy += 3.2 * dt;
-      hero.y += hero.vy * dt;
-
-      // 看板の上に降りられる判定（足場として乗る！）
-      let landedOnSign = null;
-      if (hero.vy >= 0) {
-        for (const s of detectedSigns) {
-          const topY = s.y;
-          if (hero.x >= s.x - 0.02 && hero.x <= s.x + s.w + 0.02 && prevY <= topY + 0.035 && hero.y >= topY) {
-            landedOnSign = s;
-            break;
-          }
-        }
-      }
-
-      if (landedOnSign) {
-        if (!hero.grounded) {
-          hero.squashX = 1.24;
-          hero.squashY = 0.78;
-          spawnParticles(hero.x * viewW, landedOnSign.y * viewH, 6, '#5ef2a8', 0.8);
-          addScore(20, '看板着地!');
-        }
-        hero.y = landedOnSign.y;
-        hero.vy = 0;
-        hero.grounded = true;
-        hero.onSign = landedOnSign;
-        hero.state = 'run';
-        hero.jumpsLeft = 2;
-      } else {
-        hero.onSign = null;
-        if (hasRoad && hero.y >= smoothRoadY) {
-          if (!hero.grounded && hero.vy > 0.25) {
-            hero.squashX = 1.24;
-            hero.squashY = 0.78;
-            spawnParticles(hero.x * viewW, smoothRoadY * viewH, 6, 'rgba(255,255,255,0.8)', 0.7);
-          }
-          hero.y = smoothRoadY;
-          hero.vy = 0;
-          hero.grounded = true;
-          hero.state = 'run';
-          hero.jumpsLeft = 2;
-        } else if (!hasRoad && hero.y >= 0.78) {
-          hero.y = 0.78;
-          hero.vy = 0;
-          if (!hero.swingActive) startSwing(null, 'セーフティ糸!');
-        } else {
-          hero.grounded = false;
-          hero.state = hero.vy < 0 ? 'jump' : 'fall';
-        }
-      }
-    }
-
-    // 画面端で反射して内側へ戻る（絶対画面外に出さない）
-    if (hero.x < SAFE_MIN_X) {
-      hero.x = SAFE_MIN_X;
-      hero.vx = Math.abs(hero.vx) * 0.9;
-      hero.facing = 1;
-      hero.targetX = 0.65;
-    } else if (hero.x > SAFE_MAX_X) {
-      hero.x = SAFE_MAX_X;
-      hero.vx = -Math.abs(hero.vx) * 0.9;
-      hero.facing = -1;
-      hero.targetX = 0.30;
-    }
-    hero.y = clamp(hero.y, SAFE_MIN_Y, SAFE_MAX_Y);
-
-    hero.squashX += (1 - hero.squashX) * Math.min(1, dt * 12);
-    hero.squashY += (1 - hero.squashY) * Math.min(1, dt * 12);
-    hero.animTime += dt * (hero.grounded ? 19 : 9);
-
-    // 残像
-    if (Math.abs(hero.vx) > 0.24 || hero.swingActive || !hero.grounded) {
-      hero.afterimages.push({
-        x: hero.x * viewW,
-        y: hero.y * viewH,
-        alpha: 0.28,
-        facing: hero.facing
-      });
-      if (hero.afterimages.length > 5) hero.afterimages.shift();
-    }
-    for (let i = hero.afterimages.length - 1; i >= 0; i--) {
-      hero.afterimages[i].alpha -= dt * 2.2;
-      if (hero.afterimages[i].alpha <= 0) hero.afterimages.splice(i, 1);
-    }
-
-    // 赤いマフラー（忍者っぽさのワンポイント）
-    if (hero.scarf.length > 0) {
-      hero.scarf[0].x = hero.x * viewW;
-      hero.scarf[0].y = hero.y * viewH - 42;
-      for (let i = 1; i < hero.scarf.length; i++) {
-        const prev = hero.scarf[i - 1];
-        const cur = hero.scarf[i];
-        const tx = prev.x - hero.facing * 8.5;
-        const ty = prev.y + Math.sin(performance.now() * 0.025 + i * 0.7) * 2.6 + hero.vy * 3;
-        cur.x += (tx - cur.x) * Math.min(1, dt * 28);
-        cur.y += (ty - cur.y) * Math.min(1, dt * 20);
-      }
-    }
-
-    // パーティクル
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const pt = particles[i];
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vy += 200 * dt;
-      pt.life -= dt;
-      if (pt.life <= 0) particles.splice(i, 1);
-    }
-  }
-
-  // 関節付きスティックマン描画（Alan Becker風の滑らかさとキレ！）
-  function drawStickman() {
-    const px = hero.x * viewW;
-    const py = hero.y * viewH;
-    const s = clamp(Math.min(viewW, viewH) / 560, 0.78, 1.15);
-
-    // 糸（スパイダーマン風）
-    if (hero.swingActive) {
-      const ax = hero.swingAnchorX * viewW;
-      const ay = hero.swingAnchorY * viewH;
-      const hx = px + hero.facing * 16 * s;
-      const hy = py - 46 * s;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(200,245,255,0.45)';
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      ctx.lineTo(ax, ay);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      ctx.lineTo(ax, ay);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(ax, ay, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 影
-    if (hasRoad || hero.onSign) {
-      const gY = (hero.onSign ? hero.onSign.y : smoothRoadY) * viewH;
-      const dist = Math.max(0, gY - py);
-      const sc = Math.max(0.25, 1 - dist / 200);
-      ctx.fillStyle = `rgba(0,0,0,${0.36 * sc})`;
-      ctx.beginPath();
-      ctx.ellipse(px, gY + 2, 18 * s * sc, 4 * s * sc, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 赤マフラー（細いラインでキレよく）
-    if (hero.scarf.length > 1) {
-      ctx.save();
-      ctx.strokeStyle = '#ff2f55';
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let i = 0; i < hero.scarf.length - 1; i++) {
-        ctx.lineWidth = Math.max(1.8, (5.5 - i * 0.35) * s);
-        ctx.beginPath();
-        ctx.moveTo(hero.scarf[i].x, hero.scarf[i].y);
-        ctx.lineTo(hero.scarf[i + 1].x, hero.scarf[i + 1].y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 残像シルエット（薄い線）
-    for (const ai of hero.afterimages) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, ai.alpha * 0.35);
-      ctx.strokeStyle = '#ff3b5c';
-      ctx.lineWidth = 4 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(ai.x, ai.y - 12 * s);
-      ctx.lineTo(ai.x + ai.facing * 10 * s, ai.y - 36 * s);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 関節座標計算
-    const t = hero.animTime;
-    const isRun = hero.state === 'run';
-    const isSwing = hero.state === 'swing';
-    const isJump = hero.state === 'jump' || hero.state === 'fall';
-
-    let hip = { x: 0, y: -22 };
-    let shoulder = { x: 10, y: -40 };
-    let head = { x: 15, y: -51 };
-    let lElbow, lHand, rElbow, rHand, lKnee, lFoot, rKnee, rFoot;
-
-    if (isRun) {
-      const bob = Math.abs(Math.sin(t)) * 3.5;
-      hip = { x: 0, y: -21 + bob };
-      // 王道ナルト走り前傾（でもAlan Beckerっぽいしなやかなカーブ）
-      shoulder = { x: 14, y: -35 + bob };
-      head = { x: 21, y: -44 + bob };
-
-      // 腕（両方後ろへピンッと流し、微妙に上下に揺らす）
-      const armBob = Math.sin(t * 2) * 3;
-      lElbow = { x: 0, y: -34 + bob + armBob };
-      lHand = { x: -17, y: -31 + bob + armBob * 1.4 };
-      rElbow = { x: 2, y: -37 + bob - armBob };
-      rHand = { x: -15, y: -36 + bob - armBob * 1.2 };
-
-      // 脚（2関節で力強い蹴り＆引きつけ）
-      const a1 = Math.sin(t);
-      const a2 = Math.sin(t + Math.PI);
-      lKnee = { x: a1 * 13 + 2, y: -11 + Math.max(0, -a1) * 2 };
-      lFoot = { x: a1 * 21 - 2, y: -1 - Math.max(0, a1) * 8 };
-      rKnee = { x: a2 * 13 + 2, y: -11 + Math.max(0, -a2) * 2 };
-      rFoot = { x: a2 * 21 - 2, y: -1 - Math.max(0, a2) * 8 };
-    } else if (isSwing) {
-      hip = { x: -2, y: -24 };
-      shoulder = { x: 6, y: -42 };
-      head = { x: 9, y: -53 };
-      // 片手を前上の糸へ真っ直ぐ伸ばす
-      rElbow = { x: 12, y: -50 };
-      rHand = { x: 18, y: -58 };
-      lElbow = { x: -6, y: -36 };
-      lHand = { x: -18, y: -30 };
-      // 脚は後ろにカッコよく折り畳み
-      lKnee = { x: -12, y: -16 };
-      lFoot = { x: -22, y: -20 };
-      rKnee = { x: -4, y: -12 };
-      rFoot = { x: -16, y: -10 };
-    } else {
-      // ジャンプ＆落下：ダイナミックなダイナモポーズ！
-      const rising = hero.vy < 0;
-      hip = { x: 0, y: -24 };
-      shoulder = { x: 9, y: -41 };
-      head = { x: 13, y: -51 };
-      rElbow = { x: 18, y: rising ? -46 : -38 };
-      rHand = { x: 26, y: rising ? -54 : -32 };
-      lElbow = { x: -4, y: -36 };
-      lHand = { x: -18, y: -28 };
-      lKnee = { x: 12, y: -14 };
-      lFoot = { x: 4, y: -3 };
-      rKnee = { x: -10, y: -14 };
-      rFoot = { x: -22, y: -10 };
-    }
-
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.scale(hero.facing * hero.squashX * s, hero.squashY * s);
-
-    // 輪郭の薄い白グロー（暗い夜景・明るい空どちらでもクッキリ見える！）
-    const drawPose = (strokeColor, widthBoost = 0) => {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      // 奥の手足
-      ctx.lineWidth = 4.6 + widthBoost;
-      ctx.beginPath();
-      ctx.moveTo(shoulder.x, shoulder.y);
-      ctx.lineTo(lElbow.x, lElbow.y);
-      ctx.lineTo(lHand.x, lHand.y);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(hip.x, hip.y);
-      ctx.lineTo(lKnee.x, lKnee.y);
-      ctx.lineTo(lFoot.x, lFoot.y);
-      ctx.stroke();
-
-      // 胴体（背骨）
-      ctx.lineWidth = 5.4 + widthBoost;
-      ctx.beginPath();
-      ctx.moveTo(hip.x, hip.y);
-      ctx.lineTo(shoulder.x, shoulder.y);
-      ctx.stroke();
-
-      // 手前の手足
-      ctx.lineWidth = 4.8 + widthBoost;
-      ctx.beginPath();
-      ctx.moveTo(shoulder.x, shoulder.y);
-      ctx.lineTo(rElbow.x, rElbow.y);
-      ctx.lineTo(rHand.x, rHand.y);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(hip.x, hip.y);
-      ctx.lineTo(rKnee.x, rKnee.y);
-      ctx.lineTo(rFoot.x, rFoot.y);
-      ctx.stroke();
-
-      // 頭（Alan Beckerっぽいクリーンな丸＋輪郭）
-      ctx.fillStyle = strokeColor;
-      ctx.beginPath();
-      ctx.arc(head.x, head.y, 9.2 + widthBoost * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    };
-
-    drawPose('rgba(255,255,255,0.82)', 2.4);
-    drawPose('#0c0f16', 0);
-
-    // 白い輪っか目＆赤い鉢巻き（ちょっと可愛くて視認性抜群）
-    ctx.fillStyle = '#ff2f55';
-    ctx.fillRect(head.x - 9, head.y - 5, 18, 3.6);
-
-    ctx.restore();
-
-    // パーティクル
-    for (const pt of particles) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // アクション文字
-    if (actionTextTimer > 0 && actionText) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, actionTextTimer * 2);
-      ctx.font = '900 17px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.textAlign = 'center';
-      const ty = py - 74 * s - (0.68 - actionTextTimer) * 20;
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.lineWidth = 4;
-      ctx.strokeText(actionText, px, ty);
-      ctx.fillStyle = actionText.includes('糸') || actionText.includes('看板') ? '#8cffc8' : '#ffe066';
-      ctx.fillText(actionText, px, ty);
-      ctx.restore();
-    }
-  }
-
-  let frameCounter = 0;
-  function loop(now) {
-    if (!running) return;
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-    lastTime = now;
-    frameCounter++;
-
-    ctx.clearRect(0, 0, viewW, viewH);
-
-    if (mode === 'camera') {
-      if (frameCounter % 2 === 0) {
-        analyzeCameraFrame();
-      }
-    } else if (mode === 'demo') {
-      updateAndDrawDemo(dt);
-    }
-
-    drawSpeedLines(dt);
-    drawDetectionOverlay();
-    updateHero(dt);
-    drawStickman();
-
-    rafId = requestAnimationFrame(loop);
-  }
-
-  // イベント
-  btnCamera.addEventListener('click', startCameraMode);
-  btnDemo.addEventListener('click', startDemoMode);
-  btnBack.addEventListener('click', backToMenu);
-
-  btnSwitchMode.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (mode === 'camera') startDemoMode();
-    else startCameraMode();
   });
 
-  btnAuto.addEventListener('click', (e) => {
-    e.stopPropagation();
-    autoAI = !autoAI;
-    btnAuto.classList.toggle('on', autoAI);
-    btnAuto.textContent = autoAI ? '自律AI ON' : '自律AI OFF';
+  settingsBtn.addEventListener('click', () => {
+    settingsPanel.classList.toggle('open');
   });
 
-  btnDir.addEventListener('click', (e) => {
-    e.stopPropagation();
-    direction *= -1;
-    btnDir.textContent = direction === 1 ? '進行 →' : '← 進行';
+  confSlider.addEventListener('input', () => {
+    const v = Number(confSlider.value);
+    minConf = v / 100;
+    confVal.textContent = `${v}%`;
   });
 
-  btnOverlay.addEventListener('click', (e) => {
-    e.stopPropagation();
-    showOverlay = !showOverlay;
-    btnOverlay.classList.toggle('on', showOverlay);
-    btnOverlay.textContent = showOverlay ? '認識枠 ON' : '認識枠 OFF';
+  togAi.addEventListener('click', () => {
+    showAi = !showAi;
+    togAi.classList.toggle('active', showAi);
   });
 
-  btnPanel.addEventListener('click', (e) => {
-    e.stopPropagation();
-    panelOpen = !panelOpen;
-    controlsPanel.style.display = panelOpen ? 'flex' : 'none';
-    btnPanel.classList.toggle('active', panelOpen);
+  togSignFence.addEventListener('click', () => {
+    showSignFence = !showSignFence;
+    togSignFence.classList.toggle('active', showSignFence);
   });
 
-  sensitivitySlider.addEventListener('input', (e) => {
-    sensitivity = Number(e.target.value);
-    sensVal.textContent = String(sensitivity);
-  });
-
-  // タップした場所へ飛ぶ／空中で糸スイング！
-  canvas.addEventListener('pointerdown', (e) => {
-    if (!running) return;
-    const tapX = clamp(e.clientX / viewW, SAFE_MIN_X, SAFE_MAX_X);
-    const tapY = clamp(e.clientY / viewH, SAFE_MIN_Y, SAFE_MAX_Y);
-    hero.targetX = tapX;
-    hero.facing = tapX >= hero.x ? 1 : -1;
-
-    if (hero.swingActive) {
-      releaseSwing();
-    } else if (!hero.grounded && hero.swingCooldown <= 0) {
-      startSwing(findWebAnchor(tapX), 'ウェブ!');
-    } else if (tapY < hero.y - 0.22 && hero.swingCooldown <= 0) {
-      startSwing({ xNorm: tapX, yNorm: tapY, type: 'tap' }, '糸ジャンプ!');
-    } else {
-      doJump((tapX - hero.x) * 1.15, null);
-    }
+  togFloorWall.addEventListener('click', () => {
+    showFloorWall = !showFloorWall;
+    togFloorWall.classList.toggle('active', showFloorWall);
   });
 })();
 </script>
