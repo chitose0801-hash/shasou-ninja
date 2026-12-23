@@ -5,20 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>リアルタイム物体検知 v4</title>
-<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<title>術式カメラ AR v5</title>
 <style>
   :root {
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
-    --glass: rgba(12, 16, 28, 0.72);
-    --glass-border: rgba(255, 255, 255, 0.16);
-    --accent: #38bdf8;
-    --ok: #34d399;
-    --warn: #fbbf24;
+    --crimson: #ff1e42;
+    --glass: rgba(12, 8, 12, 0.72);
+    --glass-border: rgba(255, 65, 95, 0.28);
   }
 
   * {
@@ -34,10 +30,10 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #090d16;
+    background: #070508;
     color: #f8fafc;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
-    touch-action: manipulation;
+    touch-action: none;
   }
 
   #stage {
@@ -45,7 +41,8 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    background: #090d16;
+    overflow: hidden;
+    background: #070508;
   }
 
   #videoEl {
@@ -54,16 +51,20 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    background: #090d16;
+    background: #070508;
   }
 
-  #overlayCanvas {
+  #videoEl.mirrored {
+    transform: scaleX(-1);
+  }
+
+  #fxCanvas {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     display: block;
-    pointer-events: none;
+    pointer-events: auto;
   }
 
   /* Start screen */
@@ -74,88 +75,89 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: calc(24px + var(--safe-top)) 22px calc(24px + var(--safe-bottom));
+    padding: calc(20px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
     background:
-      radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.18), transparent 45%),
-      radial-gradient(circle at 80% 80%, rgba(52, 211, 153, 0.14), transparent 45%),
-      linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+      radial-gradient(circle at 50% 25%, rgba(220, 20, 60, 0.28), transparent 52%),
+      radial-gradient(circle at 20% 80%, rgba(120, 10, 35, 0.22), transparent 45%),
+      linear-gradient(180deg, #0b060a 0%, #050306 100%);
     z-index: 30;
     text-align: center;
   }
 
-  .title-badge {
+  .badge {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     padding: 5px 12px;
     border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: #bae6fd;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    margin-bottom: 14px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #fecdd3;
+    background: rgba(225, 29, 72, 0.18);
+    border: 1px solid rgba(255, 65, 95, 0.42);
+    margin-bottom: 12px;
   }
 
   #startScreen h1 {
-    margin: 0 0 10px;
-    font-size: 28px;
-    line-height: 1.25;
-    letter-spacing: 0.01em;
+    margin: 0 0 8px;
+    font-size: 30px;
+    letter-spacing: 0.04em;
+    text-shadow: 0 0 24px rgba(255, 30, 66, 0.55);
   }
 
-  #startScreen .subtitle {
-    margin: 0 0 22px;
-    font-size: 14px;
+  #startScreen .sub {
+    margin: 0 0 18px;
+    font-size: 13.5px;
     line-height: 1.6;
     color: #cbd5e1;
     max-width: 340px;
   }
 
-  .legend-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+  .move-preview {
     width: 100%;
     max-width: 340px;
-    margin-bottom: 24px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-bottom: 20px;
     text-align: left;
   }
 
-  .legend-item {
-    background: rgba(15, 23, 42, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    padding: 9px 11px;
+  .move-card {
+    background: rgba(20, 10, 16, 0.72);
+    border: 1px solid rgba(255, 65, 95, 0.2);
+    border-radius: 11px;
+    padding: 8px 11px;
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 1.35;
+    display: flex;
+    align-items: center;
+    gap: 9px;
   }
 
-  .legend-item strong {
-    display: block;
+  .move-card .icon {
+    font-size: 18px;
+    width: 24px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .move-card strong {
+    color: #fff1f2;
     font-size: 12.5px;
-    margin-bottom: 2px;
   }
 
-  .legend-item span {
+  .move-card span {
+    display: block;
     color: #94a3b8;
     font-size: 11px;
   }
 
-  .dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 6px;
-    vertical-align: middle;
-  }
-
-  .btn-group {
+  .btn-stack {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
     width: 100%;
     max-width: 320px;
   }
@@ -163,103 +165,112 @@
   .btn {
     border: 0;
     border-radius: 14px;
-    padding: 14px 18px;
+    padding: 13px 16px;
     font-size: 15px;
     font-weight: 700;
     cursor: pointer;
-    transition: transform 0.1s ease, opacity 0.15s ease;
+    transition: transform 0.1s ease;
   }
 
-  .btn:active {
-    transform: scale(0.98);
-  }
+  .btn:active { transform: scale(0.98); }
 
   .btn-primary {
-    background: linear-gradient(135deg, #0ea5e9, #38bdf8);
-    color: #06131f;
-    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
+    background: linear-gradient(135deg, #be123c, #ff1e42);
+    color: #fff;
+    box-shadow: 0 8px 26px rgba(225, 29, 72, 0.42);
   }
 
   .btn-secondary {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.08);
     color: #f8fafc;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.16);
   }
 
-  .privacy-note {
-    margin-top: 14px;
+  .btn-ghost {
+    background: rgba(255, 30, 66, 0.1);
+    color: #fecdd3;
+    border: 1px solid rgba(255, 30, 66, 0.28);
+    font-size: 13.5px;
+    padding: 11px 14px;
+  }
+
+  .note {
+    margin-top: 12px;
     font-size: 11px;
     color: #94a3b8;
-    max-width: 320px;
-    line-height: 1.5;
+    line-height: 1.45;
   }
 
-  /* Top HUD */
+  /* Active HUD */
   #hudTop {
     position: fixed;
     top: calc(10px + var(--safe-top));
     left: calc(10px + var(--safe-left));
     right: calc(10px + var(--safe-right));
     display: none;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     z-index: 20;
     pointer-events: none;
   }
 
-  .hud-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .status-pill {
+  .pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 11px;
+    padding: 6px 12px;
     border-radius: 999px;
     background: var(--glass);
     border: 1px solid var(--glass-border);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
+    color: #ffe4e6;
+    max-width: 68%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .status-dot {
+  .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--warn);
+    background: #fbbf24;
+    flex-shrink: 0;
+  }
+  .dot.ready { background: #34d399; }
+  .dot.error { background: #f87171; }
+  .dot.charging { background: #ff1e42; box-shadow: 0 0 8px #ff1e42; }
+
+  #skillBanner {
+    position: fixed;
+    top: 18%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    font-size: 40px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: #fff;
+    text-shadow:
+      0 0 18px rgba(255, 20, 60, 0.95),
+      0 0 38px rgba(255, 0, 40, 0.8),
+      0 3px 0 #000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 22;
+    white-space: nowrap;
+    transition: opacity 0.18s ease, transform 0.18s ease;
   }
 
-  .status-dot.ready {
-    background: var(--ok);
+  #skillBanner.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
   }
 
-  .status-dot.error {
-    background: #f87171;
-  }
-
-  #detectedSummary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-
-  .sum-chip {
-    padding: 4px 8px;
-    border-radius: 8px;
-    background: rgba(12, 16, 28, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    font-size: 11px;
-    font-weight: 600;
-    color: #e2e8f0;
-  }
-
-  /* Bottom controls */
+  /* Bottom HUD */
   #hudBottom {
     position: fixed;
     bottom: calc(12px + var(--safe-bottom));
@@ -271,47 +282,40 @@
     z-index: 20;
   }
 
-  .chip-bar {
-    display: flex;
+  #demoQuickBar {
+    display: none;
     gap: 6px;
     overflow-x: auto;
     padding-bottom: 2px;
   }
 
-  .toggle-chip {
+  .quick-chip {
     flex: 0 0 auto;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: rgba(15, 23, 42, 0.72);
-    color: #94a3b8;
+    border: 1px solid rgba(255, 65, 95, 0.42);
+    background: rgba(24, 8, 14, 0.78);
+    color: #ffe4e6;
     border-radius: 999px;
     padding: 7px 12px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
   }
 
-  .toggle-chip.active {
-    background: rgba(56, 189, 248, 0.24);
-    border-color: rgba(56, 189, 248, 0.7);
-    color: #f0f9ff;
-  }
-
   .action-bar {
     display: flex;
-    gap: 8px;
-    align-items: center;
+    gap: 7px;
   }
 
   .mini-btn {
     flex: 1;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     background: var(--glass);
     color: #f8fafc;
     border-radius: 12px;
-    padding: 10px 8px;
-    font-size: 12.5px;
+    padding: 10px 6px;
+    font-size: 12px;
     font-weight: 700;
     cursor: pointer;
     backdrop-filter: blur(10px);
@@ -319,54 +323,53 @@
   }
 
   .mini-btn.active {
-    background: rgba(251, 191, 36, 0.28);
-    border-color: rgba(251, 191, 36, 0.75);
-    color: #fef3c7;
+    border-color: rgba(255, 30, 66, 0.75);
+    background: rgba(225, 29, 72, 0.25);
+    color: #ffe4e6;
   }
 
-  /* Settings panel */
-  #settingsPanel {
+  /* Guide modal */
+  #guideSheet {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(68px + var(--safe-bottom));
     display: none;
-    background: rgba(12, 16, 28, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 14px;
-    padding: 12px 14px;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(14, 8, 14, 0.92);
+    border: 1px solid rgba(255, 65, 95, 0.35);
+    border-radius: 16px;
+    padding: 14px;
+    z-index: 25;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  #guideSheet.open { display: block; }
+
+  #guideSheet h3 {
+    margin: 0 0 9px;
+    font-size: 13.5px;
+    color: #fecdd3;
+  }
+
+  #guideSheet .g-item {
     font-size: 12px;
-  }
-
-  #settingsPanel.open {
-    display: block;
-  }
-
-  .setting-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    line-height: 1.5;
     margin-bottom: 6px;
+    color: #e2e8f0;
   }
 
-  .setting-row:last-child {
-    margin-bottom: 0;
-  }
+  #guideSheet .g-item:last-child { margin-bottom: 0; }
 
-  input[type="range"] {
-    width: 140px;
-    accent-color: #38bdf8;
-  }
-
-  /* Error toast */
   #errorBanner {
     position: fixed;
-    top: calc(76px + var(--safe-top));
+    top: calc(56px + var(--safe-top));
     left: 14px;
     right: 14px;
     display: none;
     padding: 10px 12px;
     border-radius: 12px;
-    background: rgba(127, 29, 29, 0.9);
+    background: rgba(127, 29, 29, 0.92);
     border: 1px solid rgba(248, 113, 113, 0.5);
     color: #fee2e2;
     font-size: 12px;
@@ -379,205 +382,117 @@
 
 <div id="stage">
   <video id="videoEl" playsinline muted autoplay></video>
-  <canvas id="overlayCanvas"></canvas>
+  <canvas id="fxCanvas"></canvas>
 </div>
 
+<div id="skillBanner">解</div>
+
 <div id="startScreen">
-  <div class="title-badge">v4 · 物体検知モード</div>
-  <h1>リアルタイム物体検知</h1>
-  <p class="subtitle">
-    忍者とスピード感を一旦外して、カメラ内の物体の種類と位置をボックスで検出することに絞りました。
+  <div class="badge">v5 · 指ジェスチャー術式 AR</div>
+  <h1>術式カメラ</h1>
+  <p class="sub">
+    検知ボックスはいったん非表示にして、手と指の形・動きだけで術式を判定して空間にエフェクトを撃てるようにしました。
   </p>
 
-  <div class="legend-grid">
-    <div class="legend-item">
-      <strong><span class="dot" style="background:#38bdf8"></span>AI物体検知（実線枠）</strong>
-      <span>人・動物・乗り物・標識・信号・ベンチ等（COCO-SSD）</span>
+  <div class="move-preview">
+    <div class="move-card">
+      <div class="icon">✌️</div>
+      <div><strong>解（かい）空間一閃</strong><span>指2本揃えてチャージ → 横/斜めにスライドでスパッと斬る</span></div>
     </div>
-    <div class="legend-item">
-      <strong><span class="dot" style="background:#facc15"></span>領域推定（点線枠）</strong>
-      <span>看板候補・フェンス候補・床・壁（画像解析による推定）</span>
+    <div class="move-card">
+      <div class="icon">🖐️</div>
+      <div><strong>捌（はち）連撃クロスカット</strong><span>パーで素早く振る → 画面全体に赤黒の網状斬撃</span></div>
+    </div>
+    <div class="move-card">
+      <div class="icon">☝️</div>
+      <div><strong>竈・開（炎撃）</strong><span>指1本またはつまむ形で溜める → 前に払って爆炎</span></div>
+    </div>
+    <div class="move-card">
+      <div class="icon">✊→🖐️</div>
+      <div><strong>衝撃波（蒼・赤）</strong><span>グーで力を溜めて → 一気にパーに開いて爆発</span></div>
+    </div>
+    <div class="move-card">
+      <div class="icon">🙏</div>
+      <div><strong>領域展開・伏魔御廚子</strong><span>両手を合わせる / 指2本を静止1.6秒フルチャージ</span></div>
     </div>
   </div>
 
-  <div class="btn-group">
-    <button id="startCamBtn" class="btn btn-primary">背面カメラで開始</button>
-    <button id="startDemoBtn" class="btn btn-secondary">デモ映像で試す</button>
+  <div class="btn-stack">
+    <button id="startFrontBtn" class="btn btn-primary">内カメラで始める（手が見やすい）</button>
+    <button id="startRearBtn" class="btn btn-secondary">背面カメラで始める</button>
+    <button id="startTouchBtn" class="btn btn-ghost">画面タッチで技を試す（カメラ不要）</button>
   </div>
 
-  <p class="privacy-note">
-    カメラ映像は端末内だけで解析され、外部には送信されません。<br>
-    AIモデルの初回読み込みには数秒〜十数秒かかることがあります。
+  <p class="note">
+    手と指の解析は端末内だけで行われ、映像は外部に送信されません。<br>
+    初回はハンドトラッキングAIの読込に数秒かかります。
   </p>
 </div>
 
 <div id="hudTop">
-  <div class="hud-row">
-    <div class="status-pill">
-      <span id="aiDot" class="status-dot"></span>
-      <span id="aiStatusText">AI読込待ち</span>
-    </div>
-    <div class="status-pill" id="fpsPill">-- FPS</div>
+  <div class="pill">
+    <span id="statusDot" class="dot"></span>
+    <span id="statusText">AI準備中…</span>
   </div>
-  <div id="detectedSummary"></div>
+  <div class="pill" id="posePill">待機中</div>
 </div>
 
 <div id="errorBanner"></div>
 
+<div id="guideSheet">
+  <h3>術式コマンド一覧</h3>
+  <div class="g-item">✌️ <strong>解（かい）</strong>：人差し指＋中指を揃えて立ててチャージ → スライドした方向に空間を一閃</div>
+  <div class="g-item">🖐️ <strong>捌（はち）</strong>：パーで素早く横・斜めに振る → 連撃クロスカット</div>
+  <div class="g-item">☝️ <strong>竈・開（かまど）</strong>：人差し指1本 or つまむ形でチャージ → 振る/離して炎の衝撃</div>
+  <div class="g-item">✊→🖐️ <strong>衝撃波</strong>：グーで溜めて → パッと開いて大衝撃波</div>
+  <div class="g-item">🙏 <strong>領域展開</strong>：両手を近づける / 指2本を静止1.6秒キープで空間侵食</div>
+</div>
+
 <div id="hudBottom">
-  <div id="settingsPanel">
-    <div class="setting-row">
-      <span>AI検出のしきい値</span>
-      <span id="confVal">40%</span>
-    </div>
-    <div class="setting-row">
-      <span style="color:#94a3b8;font-size:11px;">低いほど広く拾います</span>
-      <input id="confSlider" type="range" min="20" max="80" step="5" value="40">
-    </div>
-    <div class="setting-row" style="margin-top:6px;">
-      <span style="color:#94a3b8;font-size:11px;">点線枠はAIではなく色・エッジ解析による推定です</span>
-    </div>
+  <div id="demoQuickBar">
+    <button class="quick-chip" data-fire="kai">解</button>
+    <button class="quick-chip" data-fire="hachi">捌</button>
+    <button class="quick-chip" data-fire="fuga">竈・開</button>
+    <button class="quick-chip" data-fire="shock">衝撃波</button>
+    <button class="quick-chip" data-fire="domain">領域展開</button>
   </div>
-
-  <div class="chip-bar">
-    <button id="togAi" class="toggle-chip active">AI物体（人・動物・車等）</button>
-    <button id="togSignFence" class="toggle-chip active">看板・フェンス（推定）</button>
-    <button id="togFloorWall" class="toggle-chip active">床・壁（推定）</button>
-  </div>
-
   <div class="action-bar">
-    <button id="pauseBtn" class="mini-btn">一時停止</button>
-    <button id="settingsBtn" class="mini-btn">設定</button>
+    <button id="guideBtn" class="mini-btn">技ガイド</button>
+    <button id="soundBtn" class="mini-btn active">音 ON</button>
+    <button id="flipBtn" class="mini-btn">カメラ切替</button>
     <button id="backBtn" class="mini-btn">戻る</button>
   </div>
 </div>
 
-<script>
-(() => {
-  'use strict';
+<script type="module">
+  import { HandLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm';
 
   const videoEl = document.getElementById('videoEl');
-  const canvas = document.getElementById('overlayCanvas');
+  const canvas = document.getElementById('fxCanvas');
   const ctx = canvas.getContext('2d');
 
   const startScreen = document.getElementById('startScreen');
-  const startCamBtn = document.getElementById('startCamBtn');
-  const startDemoBtn = document.getElementById('startDemoBtn');
+  const startFrontBtn = document.getElementById('startFrontBtn');
+  const startRearBtn = document.getElementById('startRearBtn');
+  const startTouchBtn = document.getElementById('startTouchBtn');
+
   const hudTop = document.getElementById('hudTop');
   const hudBottom = document.getElementById('hudBottom');
-  const aiDot = document.getElementById('aiDot');
-  const aiStatusText = document.getElementById('aiStatusText');
-  const fpsPill = document.getElementById('fpsPill');
-  const detectedSummary = document.getElementById('detectedSummary');
-  const errorBanner = document.getElementById('errorBanner');
-
-  const togAi = document.getElementById('togAi');
-  const togSignFence = document.getElementById('togSignFence');
-  const togFloorWall = document.getElementById('togFloorWall');
-  const pauseBtn = document.getElementById('pauseBtn');
-  const settingsBtn = document.getElementById('settingsBtn');
+  const demoQuickBar = document.getElementById('demoQuickBar');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const posePill = document.getElementById('posePill');
+  const skillBanner = document.getElementById('skillBanner');
+  const guideSheet = document.getElementById('guideSheet');
+  const guideBtn = document.getElementById('guideBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const flipBtn = document.getElementById('flipBtn');
   const backBtn = document.getElementById('backBtn');
-  const settingsPanel = document.getElementById('settingsPanel');
-  const confSlider = document.getElementById('confSlider');
-  const confVal = document.getElementById('confVal');
-
-  // Offscreen buffers
-  const procW = 160;
-  const procH = 90;
-  const procCanvas = document.createElement('canvas');
-  procCanvas.width = procW;
-  procCanvas.height = procH;
-  const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
-
-  const demoCanvas = document.createElement('canvas');
-  demoCanvas.width = 960;
-  demoCanvas.height = 540;
-  const demoCtx = demoCanvas.getContext('2d');
-
-  const freezeCanvas = document.createElement('canvas');
-  const freezeCtx = freezeCanvas.getContext('2d');
-
-  // State
-  let mode = null; // 'camera' | 'demo'
-  let stream = null;
-  let running = false;
-  let paused = false;
-  let rafId = null;
-
-  let showAi = true;
-  let showSignFence = true;
-  let showFloorWall = true;
-  let minConf = 0.40;
-
-  let cocoModel = null;
-  let aiReady = false;
-  let aiLoading = false;
-  let aiBusy = false;
-  let lastAiTime = 0;
-  let aiBoxes = []; // { x, y, w, h, label, category, color, score, source: 'ai' }
-  let heurBoxes = []; // { x, y, w, h, label, category, color, source: 'est' }
+  const errorBanner = document.getElementById('errorBanner');
 
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-  let fpsFrames = 0;
-  let fpsLast = performance.now();
-  let demoTime = 0;
-  let lastFrameTime = performance.now();
-
-  // Coarse Japanese labels & color mapping for COCO-SSD classes
-  const CLASS_MAP = {
-    person: { label: '人', category: '人', color: '#38bdf8' },
-    bird: { label: '鳥（動物）', category: '動物', color: '#fb923c' },
-    cat: { label: '猫（動物）', category: '動物', color: '#fb923c' },
-    dog: { label: '犬（動物）', category: '動物', color: '#fb923c' },
-    horse: { label: '馬（動物）', category: '動物', color: '#fb923c' },
-    sheep: { label: '羊（動物）', category: '動物', color: '#fb923c' },
-    cow: { label: '牛（動物）', category: '動物', color: '#fb923c' },
-    elephant: { label: '象（動物）', category: '動物', color: '#fb923c' },
-    bear: { label: '熊（動物）', category: '動物', color: '#fb923c' },
-    zebra: { label: 'シマウマ（動物）', category: '動物', color: '#fb923c' },
-    giraffe: { label: 'キリン（動物）', category: '動物', color: '#fb923c' },
-    bicycle: { label: '自転車', category: '乗り物', color: '#60a5fa' },
-    car: { label: '車', category: '乗り物', color: '#60a5fa' },
-    motorcycle: { label: 'バイク', category: '乗り物', color: '#60a5fa' },
-    airplane: { label: '飛行機', category: '乗り物', color: '#60a5fa' },
-    bus: { label: 'バス', category: '乗り物', color: '#60a5fa' },
-    train: { label: '電車', category: '乗り物', color: '#60a5fa' },
-    truck: { label: 'トラック', category: '乗り物', color: '#60a5fa' },
-    boat: { label: '船', category: '乗り物', color: '#60a5fa' },
-    'traffic light': { label: '信号機', category: '標識・信号', color: '#f87171' },
-    'fire hydrant': { label: '消火栓', category: '設備', color: '#f87171' },
-    'stop sign': { label: '標識（止まれ等）', category: '標識・信号', color: '#ef4444' },
-    'parking meter': { label: 'パーキング設備', category: '設備', color: '#f87171' },
-    bench: { label: 'ベンチ', category: '家具・設置物', color: '#c084fc' },
-    chair: { label: '椅子', category: '家具・設置物', color: '#c084fc' },
-    couch: { label: 'ソファ', category: '家具・設置物', color: '#c084fc' },
-    'potted plant': { label: '観葉植物', category: '植物', color: '#4ade80' },
-    bed: { label: 'ベッド', category: '家具・設置物', color: '#c084fc' },
-    'dining table': { label: 'テーブル', category: '家具・設置物', color: '#c084fc' },
-    toilet: { label: 'トイレ', category: '設備', color: '#c084fc' },
-    tv: { label: 'モニター・TV', category: '家電', color: '#a78bfa' },
-    laptop: { label: 'ノートPC', category: '家電', color: '#a78bfa' },
-    mouse: { label: 'マウス', category: '小物', color: '#94a3b8' },
-    remote: { label: 'リモコン', category: '小物', color: '#94a3b8' },
-    keyboard: { label: 'キーボード', category: '家電', color: '#a78bfa' },
-    'cell phone': { label: 'スマホ', category: '小物', color: '#a78bfa' },
-    backpack: { label: 'リュック', category: '荷物', color: '#f472b6' },
-    umbrella: { label: '傘', category: '小物', color: '#f472b6' },
-    handbag: { label: 'バッグ', category: '荷物', color: '#f472b6' },
-    suitcase: { label: 'スーツケース', category: '荷物', color: '#f472b6' },
-    bottle: { label: 'ボトル', category: '小物', color: '#2dd4bf' },
-    cup: { label: 'カップ', category: '小物', color: '#2dd4bf' },
-    book: { label: '本', category: '小物', color: '#94a3b8' },
-    clock: { label: '時計', category: '設備', color: '#94a3b8' },
-  };
-
-  function getClassInfo(name) {
-    if (CLASS_MAP[name]) return CLASS_MAP[name];
-    return { label: name, category: '物体', color: '#e2e8f0' };
-  }
 
   function resize() {
     viewW = window.innerWidth;
@@ -590,6 +505,190 @@
   window.addEventListener('resize', resize);
   resize();
 
+  // State
+  let mode = null; // 'camera' | 'touch'
+  let facing = 'user'; // 'user' (front mirrored) | 'environment' (rear)
+  let stream = null;
+  let running = false;
+  let rafId = null;
+
+  let handLandmarker = null;
+  let modelLoading = false;
+  let modelReady = false;
+  let lastVideoTime = -1;
+
+  let soundOn = true;
+  let audioCtx = null;
+
+  // VFX state
+  const slashes = [];
+  const particles = [];
+  const rings = [];
+  const flames = [];
+  let flashAlpha = 0;
+  let flashColor = '#ffffff';
+  let shakeMag = 0;
+  let domainTimer = 0;
+  let domainNextSlash = 0;
+  let bannerTimer = null;
+
+  // Hand gesture tracking state
+  let currentPose = 'none';
+  let posePoint = { x: viewW / 2, y: viewH / 2 };
+  let charge = 0; // 0..1
+  let chargeType = null; // 'kai' | 'fuga' | 'fist'
+  let chargeStillTime = 0;
+  let prevPoint = null;
+  let smoothVx = 0;
+  let smoothVy = 0;
+  let lastPose = 'none';
+  let lastFistTime = 0;
+  let lastTriggerTime = 0;
+  let lastHandsCount = 0;
+  let handsCloseTime = 0;
+  let twoFingerOrigin = null;
+
+  // Touch drag fallback state
+  let touchActive = false;
+  let touchStart = null;
+  let touchCur = null;
+  let touchStartTime = 0;
+
+  function ensureAudio() {
+    if (!soundOn) return;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playSlashSound(heavy = false) {
+    if (!soundOn || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const dur = heavy ? 0.34 : 0.22;
+    const bufSize = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const t = i / bufSize;
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, heavy ? 1.5 : 2.1);
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buf;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(heavy ? 3200 : 4200, now);
+    filter.frequency.exponentialRampToValueAtTime(heavy ? 240 : 420, now + dur);
+    filter.Q.value = heavy ? 1.6 : 2.2;
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(heavy ? 0.35 : 0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(filter).connect(gain).connect(audioCtx.destination);
+    noise.start(now);
+
+    // Sub impact
+    const osc = audioCtx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 180 : 240, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    const og = audioCtx.createGain();
+    og.gain.setValueAtTime(heavy ? 0.28 : 0.16, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(og).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  }
+
+  function playFireSound() {
+    if (!soundOn || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const dur = 0.55;
+    const bufSize = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const t = i / bufSize;
+      d[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * (1 - t * 0.4);
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buf;
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1400, now);
+    f.frequency.exponentialRampToValueAtTime(220, now + dur);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(f).connect(g).connect(audioCtx.destination);
+    noise.start(now);
+  }
+
+  function playDomainSound() {
+    if (!soundOn || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc2.type = 'sine';
+    osc1.frequency.setValueAtTime(62, now);
+    osc1.frequency.exponentialRampToValueAtTime(38, now + 1.4);
+    osc2.frequency.setValueAtTime(124, now);
+    osc2.frequency.exponentialRampToValueAtTime(55, now + 1.4);
+
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 340;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+
+    osc1.connect(lp);
+    osc2.connect(lp);
+    lp.connect(g).connect(audioCtx.destination);
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 1.65);
+    osc2.stop(now + 1.65);
+  }
+
+  function playShockSound() {
+    if (!soundOn || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.42);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.36, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.45);
+  }
+
+  function showBanner(text, color = '#ff1e42') {
+    skillBanner.textContent = text;
+    skillBanner.style.textShadow = `0 0 18px ${color}, 0 0 40px ${color}, 0 3px 0 #000`;
+    skillBanner.classList.add('show');
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => skillBanner.classList.remove('show'), 820);
+  }
+
+  function setStatus(text, state) {
+    statusText.textContent = text;
+    statusDot.classList.remove('ready', 'error', 'charging');
+    if (state === 'ready') statusDot.classList.add('ready');
+    if (state === 'error') statusDot.classList.add('error');
+    if (state === 'charging') statusDot.classList.add('charging');
+  }
+
   function showError(msg) {
     errorBanner.textContent = msg;
     errorBanner.style.display = 'block';
@@ -598,678 +697,760 @@
     errorBanner.style.display = 'none';
   }
 
-  function setAiStatus(text, state) {
-    aiStatusText.textContent = text;
-    aiDot.classList.remove('ready', 'error');
-    if (state === 'ready') aiDot.classList.add('ready');
-    if (state === 'error') aiDot.classList.add('error');
-  }
-
-  async function loadAiModel() {
-    if (aiReady || aiLoading) return;
-    aiLoading = true;
-    setAiStatus('AIモデル読込中…', 'loading');
-
-    // Wait briefly for deferred scripts if needed
-    let waited = 0;
-    while ((typeof window.tf === 'undefined' || typeof window.cocoSsd === 'undefined') && waited < 6000) {
-      await new Promise((r) => setTimeout(r, 200));
-      waited += 200;
-    }
-
-    if (typeof window.cocoSsd === 'undefined') {
-      aiLoading = false;
-      setAiStatus('推定モードのみ（AI読込不可）', 'error');
-      return;
-    }
-
+  async function initHandModel() {
+    if (modelReady || modelLoading) return;
+    modelLoading = true;
+    setStatus('手追跡AI読込中…', 'loading');
     try {
-      cocoModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
-      aiReady = true;
-      aiLoading = false;
-      setAiStatus('AI検知準備完了', 'ready');
-    } catch (err) {
-      aiLoading = false;
-      setAiStatus('推定モードのみ（AI失敗）', 'error');
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+          delegate: 'GPU',
+        },
+        runningMode: 'VIDEO',
+        numHands: 2,
+        minHandDetectionConfidence: 0.45,
+        minHandPresenceConfidence: 0.45,
+        minTrackingConfidence: 0.4,
+      });
+      modelReady = true;
+      modelLoading = false;
+      setStatus('手・指トラッキング稼働中', 'ready');
+    } catch (e) {
+      // Fallback to CPU delegate if GPU fails on older Safari
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'CPU',
+          },
+          runningMode: 'VIDEO',
+          numHands: 2,
+        });
+        modelReady = true;
+        modelLoading = false;
+        setStatus('手・指トラッキング稼働中', 'ready');
+      } catch (err2) {
+        modelLoading = false;
+        setStatus('AI読込失敗（タッチ操作可）', 'error');
+      }
     }
   }
 
-  // Compute object-fit: cover mapping from source (sw x sh) to viewport (viewW x viewH)
-  function getCoverTransform(sw, sh) {
+  function dist(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function lmToView(lm) {
+    const sw = videoEl.videoWidth || viewW;
+    const sh = videoEl.videoHeight || viewH;
     const scale = Math.max(viewW / sw, viewH / sh);
     const drawW = sw * scale;
     const drawH = sh * scale;
     const offX = (viewW - drawW) / 2;
     const offY = (viewH - drawH) / 2;
-    return { scale, drawW, drawH, offX, offY };
+    const nx = facing === 'user' ? (1 - lm.x) : lm.x;
+    return {
+      x: offX + nx * drawW,
+      y: offY + lm.y * drawH,
+    };
   }
 
-  function iou(a, b) {
-    const x1 = Math.max(a.x, b.x);
-    const y1 = Math.max(a.y, b.y);
-    const x2 = Math.min(a.x + a.w, b.x + b.w);
-    const y2 = Math.min(a.y + a.h, b.y + b.h);
-    const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
-    const union = a.w * a.h + b.w * b.h - inter;
-    return union > 0 ? inter / union : 0;
+  function classifyHand(lms) {
+    const wrist = lms[0];
+    const isExt = (tipIdx, pipIdx) => dist(lms[tipIdx], wrist) > dist(lms[pipIdx], wrist) * 1.12;
+
+    const indexExt = isExt(8, 6);
+    const middleExt = isExt(12, 10);
+    const ringExt = isExt(16, 14);
+    const pinkyExt = isExt(20, 18);
+
+    const pinchDist = dist(lms[4], lms[8]) / Math.max(0.05, dist(wrist, lms[9]));
+    const indexMiddleDist = dist(lms[8], lms[12]) / Math.max(0.05, dist(wrist, lms[9]));
+
+    if (pinchDist < 0.36 && !ringExt) {
+      return { pose: 'pinch', pt: lmToView(lms[8]) };
+    }
+    if (indexExt && middleExt && !ringExt && !pinkyExt) {
+      // 2 fingers extended (together or V) -> 解
+      const mid = { x: (lms[8].x + lms[12].x) / 2, y: (lms[8].y + lms[12].y) / 2 };
+      return { pose: 'kai_two', pt: lmToView(mid), together: indexMiddleDist < 0.42 };
+    }
+    if (indexExt && !middleExt && !ringExt && !pinkyExt) {
+      return { pose: 'fuga_one', pt: lmToView(lms[8]) };
+    }
+    if (indexExt && middleExt && ringExt && pinkyExt) {
+      return { pose: 'open', pt: lmToView(lms[9]) };
+    }
+    if (!indexExt && !middleExt && !ringExt && !pinkyExt) {
+      return { pose: 'fist', pt: lmToView(lms[9]) };
+    }
+    return { pose: 'other', pt: lmToView(lms[9]) };
   }
 
-  // Draw demo scene (street with wall, fence, signboard, floor/road, moving person & dog & car)
-  function drawDemoScene(dt) {
-    demoTime += dt;
-    const w = demoCanvas.width;
-    const h = demoCanvas.height;
+  // VFX Spawners
+  function spawnSlash(x, y, angle, power = 1, style = 'kai') {
+    const len = Math.max(viewW, viewH) * (0.95 + power * 0.45);
+    const width = (style === 'kai' ? 24 : 13) * (0.75 + power * 0.65);
+    slashes.push({
+      x, y, angle, len, width,
+      life: 0,
+      maxLife: style === 'kai' ? 0.56 + power * 0.18 : 0.36,
+      style,
+      seed: Math.random() * 1000,
+    });
 
-    // Sky
-    const sky = demoCtx.createLinearGradient(0, 0, 0, h * 0.62);
-    sky.addColorStop(0, '#3b82f6');
-    sky.addColorStop(1, '#bae6fd');
-    demoCtx.fillStyle = sky;
-    demoCtx.fillRect(0, 0, w, h * 0.62);
-
-    // Building wall (left/mid)
-    demoCtx.fillStyle = '#e2e8f0';
-    demoCtx.fillRect(0, h * 0.20, w * 0.46, h * 0.46);
-    demoCtx.fillStyle = '#cbd5e1';
-    demoCtx.fillRect(0, h * 0.20, w * 0.46, 12);
-
-    // Signboard on building wall
-    const sx = w * 0.14;
-    const sy = h * 0.26;
-    const sw = 180;
-    const sh = 66;
-    demoCtx.fillStyle = '#ef4444';
-    demoCtx.fillRect(sx, sy, sw, sh);
-    demoCtx.strokeStyle = '#ffffff';
-    demoCtx.lineWidth = 4;
-    demoCtx.strokeRect(sx + 4, sy + 4, sw - 8, sh - 8);
-    demoCtx.fillStyle = '#ffffff';
-    demoCtx.font = 'bold 28px sans-serif';
-    demoCtx.textAlign = 'center';
-    demoCtx.textBaseline = 'middle';
-    demoCtx.fillText('営業中', sx + sw / 2, sy + sh / 2);
-
-    // Metal grid fence (right side)
-    const fx = w * 0.49;
-    const fy = h * 0.41;
-    const fw = w * 0.48;
-    const fh = h * 0.25;
-    demoCtx.strokeStyle = '#475569';
-    demoCtx.lineWidth = 3;
-    demoCtx.strokeRect(fx, fy, fw, fh);
-    for (let x = fx; x <= fx + fw; x += 18) {
-      demoCtx.beginPath();
-      demoCtx.moveTo(x, fy);
-      demoCtx.lineTo(x, fy + fh);
-      demoCtx.stroke();
-    }
-    for (let y = fy; y <= fy + fh; y += 18) {
-      demoCtx.beginPath();
-      demoCtx.moveTo(fx, y);
-      demoCtx.lineTo(fx + fw, y);
-      demoCtx.stroke();
-    }
-
-    // Floor / sidewalk / road
-    demoCtx.fillStyle = '#94a3b8';
-    demoCtx.fillRect(0, h * 0.66, w, h * 0.08);
-    demoCtx.fillStyle = '#334155';
-    demoCtx.fillRect(0, h * 0.74, w, h * 0.26);
-    demoCtx.fillStyle = '#facc15';
-    const dashOffset = (demoTime * 60) % 100;
-    for (let x = -100; x < w + 100; x += 100) {
-      demoCtx.fillRect(x - dashOffset, h * 0.87, 48, 6);
-    }
-
-    // Moving stylized person (for demo preview boxes)
-    const px = 140 + ((demoTime * 48) % (w - 280));
-    const py = h * 0.48;
-    demoCtx.fillStyle = '#1e293b';
-    demoCtx.beginPath();
-    demoCtx.arc(px, py, 16, 0, Math.PI * 2);
-    demoCtx.fill();
-    demoCtx.fillStyle = '#0ea5e9';
-    demoCtx.fillRect(px - 15, py + 18, 30, 56);
-    demoCtx.fillStyle = '#0f172a';
-    demoCtx.fillRect(px - 13, py + 74, 10, 42);
-    demoCtx.fillRect(px + 3, py + 74, 10, 42);
-
-    // Moving stylized dog
-    const dx = w - 160 - ((demoTime * 36) % (w - 300));
-    const dy = h * 0.64;
-    demoCtx.fillStyle = '#b45309';
-    demoCtx.fillRect(dx - 24, dy, 48, 22);
-    demoCtx.fillRect(dx - 34, dy - 10, 18, 18);
-    demoCtx.fillRect(dx - 22, dy + 22, 7, 16);
-    demoCtx.fillRect(dx + 14, dy + 22, 7, 16);
-  }
-
-  // Run lightweight region estimation for non-COCO classes: 床, 壁, フェンス, 看板候補
-  function analyzeRegions(srcEl, sw, sh, existingAiBoxes) {
-    procCtx.drawImage(srcEl, 0, 0, procW, procH);
-    const img = procCtx.getImageData(0, 0, procW, procH);
-    const data = img.data;
-
-    // Grayscale & saturation arrays
-    const gray = new Float32Array(procW * procH);
-    const sat = new Float32Array(procW * procH);
-    for (let i = 0; i < procW * procH; i++) {
-      const r = data[i * 4];
-      const g = data[i * 4 + 1];
-      const b = data[i * 4 + 2];
-      gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
-      const mx = Math.max(r, g, b);
-      const mn = Math.min(r, g, b);
-      sat[i] = mx > 0 ? (mx - mn) / mx : 0;
-    }
-
-    // Sobel-like vertical & horizontal edge maps
-    const gx = new Float32Array(procW * procH);
-    const gy = new Float32Array(procW * procH);
-    const mag = new Float32Array(procW * procH);
-    for (let y = 1; y < procH - 1; y++) {
-      for (let x = 1; x < procW - 1; x++) {
-        const idx = y * procW + x;
-        const dx = Math.abs(gray[idx + 1] - gray[idx - 1]);
-        const dy = Math.abs(gray[idx + procW] - gray[idx - procW]);
-        gx[idx] = dx;
-        gy[idx] = dy;
-        mag[idx] = dx + dy;
-      }
-    }
-
-    const tr = getCoverTransform(sw, sh);
-    const results = [];
-
-    // Grid 20 x 12
-    const gw = 20;
-    const gh = 12;
-    const cw = procW / gw;
-    const ch = procH / gh;
-
-    const cellEdge = new Float32Array(gw * gh);
-    const cellGX = new Float32Array(gw * gh);
-    const cellGY = new Float32Array(gw * gh);
-    const cellSat = new Float32Array(gw * gh);
-    const cellGray = new Float32Array(gw * gh);
-
-    for (let cy = 0; cy < gh; cy++) {
-      for (let cx = 0; cx < gw; cx++) {
-        let sE = 0, sX = 0, sY = 0, sS = 0, sG = 0, n = 0;
-        const y0 = Math.floor(cy * ch);
-        const y1 = Math.floor((cy + 1) * ch);
-        const x0 = Math.floor(cx * cw);
-        const x1 = Math.floor((cx + 1) * cw);
-        for (let y = y0; y < y1; y++) {
-          for (let x = x0; x < x1; x++) {
-            const idx = y * procW + x;
-            sE += mag[idx];
-            sX += gx[idx];
-            sY += gy[idx];
-            sS += sat[idx];
-            sG += gray[idx];
-            n++;
-          }
-        }
-        const ci = cy * gw + cx;
-        cellEdge[ci] = sE / Math.max(1, n);
-        cellGX[ci] = sX / Math.max(1, n);
-        cellGY[ci] = sY / Math.max(1, n);
-        cellSat[ci] = sS / Math.max(1, n);
-        cellGray[ci] = sG / Math.max(1, n);
-      }
-    }
-
-    function cellToViewBox(minX, minY, maxX, maxY) {
-      const sx0 = (minX / gw) * sw;
-      const sy0 = (minY / gh) * sh;
-      const sx1 = ((maxX + 1) / gw) * sw;
-      const sy1 = ((maxY + 1) / gh) * sh;
-      return {
-        x: tr.offX + sx0 * tr.scale,
-        y: tr.offY + sy0 * tr.scale,
-        w: (sx1 - sx0) * tr.scale,
-        h: (sy1 - sy0) * tr.scale,
-      };
-    }
-
-    // Helper: connected components on boolean mask
-    function findClusters(mask, minCells) {
-      const vis = new Uint8Array(gw * gh);
-      const clusters = [];
-      for (let y = 0; y < gh; y++) {
-        for (let x = 0; x < gw; x++) {
-          const i = y * gw + x;
-          if (!mask[i] || vis[i]) continue;
-          const q = [i];
-          vis[i] = 1;
-          let minX = x, maxX = x, minY = y, maxY = y, count = 0;
-          while (q.length) {
-            const cur = q.pop();
-            const cx = cur % gw;
-            const cy = Math.floor(cur / gw);
-            count++;
-            if (cx < minX) minX = cx;
-            if (cx > maxX) maxX = cx;
-            if (cy < minY) minY = cy;
-            if (cy > maxY) maxY = cy;
-            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-            for (const [dx, dy] of dirs) {
-              const nx = cx + dx;
-              const ny = cy + dy;
-              if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
-                const ni = ny * gw + nx;
-                if (mask[ni] && !vis[ni]) {
-                  vis[ni] = 1;
-                  q.push(ni);
-                }
-              }
-            }
-          }
-          if (count >= minCells) {
-            clusters.push({ minX, minY, maxX, maxY, count });
-          }
-        }
-      }
-      return clusters;
-    }
-
-    // 1. Floor (床・地面 推定): lower 4 rows, relatively low edge variance
-    if (showFloorWall) {
-      let floorCount = 0;
-      for (let y = 8; y < gh; y++) {
-        for (let x = 0; x < gw; x++) {
-          const ci = y * gw + x;
-          if (cellEdge[ci] < 24) floorCount++;
-        }
-      }
-      if (floorCount >= 22) {
-        results.push({
-          ...cellToViewBox(0, 8, gw - 1, gh - 1),
-          label: '床・地面（推定）',
-          category: '床',
-          color: '#34d399',
-          source: 'est',
-        });
-      }
-
-      // 2. Wall (壁 推定): mid-upper rows (2..7), uniform low-edge region, not overly sky-blue saturated
-      const wallMask = new Uint8Array(gw * gh);
-      for (let y = 2; y <= 7; y++) {
-        for (let x = 0; x < gw; x++) {
-          const ci = y * gw + x;
-          if (cellEdge[ci] < 13 && cellSat[ci] < 0.28) {
-            wallMask[ci] = 1;
-          }
-        }
-      }
-      const wallClusters = findClusters(wallMask, 14)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 2);
-      for (const c of wallClusters) {
-        const box = cellToViewBox(c.minX, c.minY, c.maxX, c.maxY);
-        if (box.w > 70 && box.h > 50) {
-          results.push({
-            ...box,
-            label: '壁（推定）',
-            category: '壁',
-            color: '#94a3b8',
-            source: 'est',
-          });
-        }
-      }
-    }
-
-    // 3. Fence (フェンス候補): dense balanced grid edges (both gx and gy strong)
-    if (showSignFence) {
-      const fenceMask = new Uint8Array(gw * gh);
-      for (let y = 3; y <= 9; y++) {
-        for (let x = 0; x < gw; x++) {
-          const ci = y * gw + x;
-          const balance = Math.min(cellGX[ci], cellGY[ci]) / Math.max(1, Math.max(cellGX[ci], cellGY[ci]));
-          if (cellEdge[ci] > 28 && balance > 0.52 && cellSat[ci] < 0.35) {
-            fenceMask[ci] = 1;
-          }
-        }
-      }
-      const fenceClusters = findClusters(fenceMask, 6)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 2);
-      for (const c of fenceClusters) {
-        const box = cellToViewBox(c.minX, c.minY, c.maxX, c.maxY);
-        if (!existingAiBoxes.some((a) => iou(a, box) > 0.35)) {
-          results.push({
-            ...box,
-            label: 'フェンス（推定）',
-            category: 'フェンス',
-            color: '#eab308',
-            source: 'est',
-          });
-        }
-      }
-
-      // 4. Signboard (看板候補): upper/mid rows, high saturation + clear border edge
-      const signMask = new Uint8Array(gw * gh);
-      for (let y = 1; y <= 7; y++) {
-        for (let x = 0; x < gw; x++) {
-          const ci = y * gw + x;
-          if (cellSat[ci] > 0.42 && cellEdge[ci] > 16) {
-            signMask[ci] = 1;
-          }
-        }
-      }
-      const signClusters = findClusters(signMask, 3)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 3);
-      for (const c of signClusters) {
-        const box = cellToViewBox(c.minX, c.minY, c.maxX, c.maxY);
-        if (box.w < viewW * 0.65 && box.h < viewH * 0.55) {
-          if (!existingAiBoxes.some((a) => iou(a, box) > 0.30)) {
-            results.push({
-              ...box,
-              label: '看板（推定）',
-              category: '看板',
-              color: '#facc15',
-              source: 'est',
-            });
-          }
-        }
-      }
-    }
-
-    return results;
-  }
-
-  async function maybeRunAi(srcEl, sw, sh, now) {
-    if (!showAi || !aiReady || aiBusy || !cocoModel) return;
-    if (now - lastAiTime < 160) return; // ~6 Hz AI inference for smooth iPhone battery/FPS
-    aiBusy = true;
-    lastAiTime = now;
-
-    try {
-      const preds = await cocoModel.detect(srcEl, 12, minConf);
-      const tr = getCoverTransform(sw, sh);
-      aiBoxes = preds.map((p) => {
-        const [bx, by, bw, bh] = p.bbox;
-        const info = getClassInfo(p.class);
-        return {
-          x: tr.offX + bx * tr.scale,
-          y: tr.offY + by * tr.scale,
-          w: bw * tr.scale,
-          h: bh * tr.scale,
-          label: info.label,
-          category: info.category,
-          color: info.color,
-          score: p.score,
-          source: 'ai',
-        };
+    // Sparks flying off the tear
+    const count = style === 'kai' ? Math.round(34 + power * 28) : 14;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (let i = 0; i < count; i++) {
+      const along = (Math.random() - 0.5) * len * 0.72;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const speed = 120 + Math.random() * 440;
+      const pa = angle + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.9;
+      particles.push({
+        x: x + cos * along,
+        y: y + sin * along,
+        vx: Math.cos(pa) * speed,
+        vy: Math.sin(pa) * speed,
+        size: 1.8 + Math.random() * 3.8,
+        color: Math.random() < 0.35 ? '#ffffff' : (Math.random() < 0.7 ? '#ff1e42' : '#18050a'),
+        life: 0,
+        maxLife: 0.32 + Math.random() * 0.45,
       });
-    } catch (e) {
-      // Keep previous boxes silently
-    } finally {
-      aiBusy = false;
     }
   }
 
-  function drawBox(b) {
+  function fireKai(x, y, angle, power = 1) {
+    ensureAudio();
+    playSlashSound(true);
+    spawnSlash(x, y, angle, power, 'kai');
+    flashColor = '#ff2244';
+    flashAlpha = 0.28 + power * 0.14;
+    shakeMag = 11 + power * 10;
+    showBanner('解', '#ff1e42');
+    lastTriggerTime = performance.now();
+  }
+
+  function fireHachi(cx = viewW / 2, cy = viewH / 2) {
+    ensureAudio();
+    const count = 5;
+    for (let i = 0; i < count; i++) {
+      setTimeout(() => {
+        playSlashSound(false);
+        const angle = (i % 2 === 0 ? -0.55 : 0.62) + (Math.random() - 0.5) * 0.5;
+        const ox = cx + (Math.random() - 0.5) * viewW * 0.45;
+        const oy = cy + (Math.random() - 0.5) * viewH * 0.42;
+        spawnSlash(ox, oy, angle, 0.78, 'hachi');
+        shakeMag = Math.max(shakeMag, 8);
+      }, i * 65);
+    }
+    flashColor = '#ff0f3a';
+    flashAlpha = 0.24;
+    showBanner('捌', '#ff0f3a');
+    lastTriggerTime = performance.now();
+  }
+
+  function fireFuga(x, y, angle = 0) {
+    ensureAudio();
+    playFireSound();
+    rings.push({ x, y, r: 12, maxR: Math.max(viewW, viewH) * 0.68, color: '#ff6b00', life: 0, maxLife: 0.62, width: 16 });
+    rings.push({ x, y, r: 6, maxR: Math.max(viewW, viewH) * 0.44, color: '#fff3c4', life: 0, maxLife: 0.42, width: 8 });
+    for (let i = 0; i < 62; i++) {
+      const a = angle + (Math.random() - 0.5) * Math.PI * 2;
+      const spd = 140 + Math.random() * 560;
+      flames.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 60,
+        size: 8 + Math.random() * 24,
+        life: 0,
+        maxLife: 0.45 + Math.random() * 0.55,
+      });
+    }
+    flashColor = '#ff9900';
+    flashAlpha = 0.34;
+    shakeMag = 14;
+    showBanner('竈・開', '#ff7b00');
+    lastTriggerTime = performance.now();
+  }
+
+  function fireShock(x, y) {
+    ensureAudio();
+    playShockSound();
+    rings.push({ x, y, r: 18, maxR: Math.max(viewW, viewH) * 0.78, color: '#38bdf8', life: 0, maxLife: 0.68, width: 22 });
+    rings.push({ x, y, r: 10, maxR: Math.max(viewW, viewH) * 0.54, color: '#ff2b55', life: 0, maxLife: 0.52, width: 12 });
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.1;
+      const spd = 220 + Math.random() * 380;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 2.5 + Math.random() * 4.5,
+        color: i % 2 === 0 ? '#38bdf8' : '#ff3366',
+        life: 0,
+        maxLife: 0.4 + Math.random() * 0.35,
+      });
+    }
+    flashColor = '#e0f2fe';
+    flashAlpha = 0.3;
+    shakeMag = 16;
+    showBanner('衝撃波', '#38bdf8');
+    lastTriggerTime = performance.now();
+  }
+
+  function fireDomain() {
+    ensureAudio();
+    playDomainSound();
+    domainTimer = 2.9;
+    domainNextSlash = 0;
+    rings.push({ x: viewW / 2, y: viewH / 2, r: 20, maxR: Math.max(viewW, viewH) * 0.9, color: '#ff0033', life: 0, maxLife: 1.0, width: 18 });
+    flashColor = '#88001b';
+    flashAlpha = 0.52;
+    shakeMag = 18;
+    showBanner('伏魔御廚子', '#ff0033');
+    lastTriggerTime = performance.now();
+  }
+
+  // Drawing helpers
+  function drawChargeAura(x, y, ratio, type) {
+    if (ratio <= 0.04) return;
     ctx.save();
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = b.source === 'ai' ? 3 : 2;
-    if (b.source === 'est') {
-      ctx.setLineDash([7, 5]);
-      ctx.globalAlpha = 0.88;
-    }
+    const color = type === 'fuga' ? '#ff8800' : (type === 'fist' ? '#38bdf8' : '#ff1e42');
+    const r = 16 + ratio * 38;
 
-    // Main rectangle
-    ctx.strokeRect(b.x, b.y, b.w, b.h);
-
-    // Subtle fill tint
-    ctx.fillStyle = b.color;
-    ctx.globalAlpha = b.source === 'ai' ? 0.10 : 0.06;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-
-    // Corner accents for AI boxes
-    if (b.source === 'ai') {
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-      ctx.lineWidth = 4;
-      const cl = Math.min(18, b.w * 0.25, b.h * 0.25);
-      // Top-left
-      ctx.beginPath();
-      ctx.moveTo(b.x, b.y + cl);
-      ctx.lineTo(b.x, b.y);
-      ctx.lineTo(b.x + cl, b.y);
-      // Top-right
-      ctx.moveTo(b.x + b.w - cl, b.y);
-      ctx.lineTo(b.x + b.w, b.y);
-      ctx.lineTo(b.x + b.w, b.y + cl);
-      // Bottom-left
-      ctx.moveTo(b.x, b.y + b.h - cl);
-      ctx.lineTo(b.x, b.y + b.h);
-      ctx.lineTo(b.x + cl, b.y + b.h);
-      // Bottom-right
-      ctx.moveTo(b.x + b.w - cl, b.y + b.h);
-      ctx.lineTo(b.x + b.w, b.y + b.h);
-      ctx.lineTo(b.x + b.w, b.y + b.h - cl);
-      ctx.stroke();
-    }
-
-    // Label tag
-    ctx.globalAlpha = 1;
-    ctx.setLineDash([]);
-    const txt = b.source === 'ai'
-      ? `${b.label} ${Math.round(b.score * 100)}%`
-      : b.label;
-    ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    const tw = ctx.measureText(txt).width;
-    const padX = 7;
-    const tagH = 22;
-    const tagW = tw + padX * 2;
-    const tx = Math.max(4, Math.min(viewW - tagW - 4, b.x));
-    const ty = b.y > tagH + 4 ? b.y - tagH - 2 : b.y + 4;
-
-    ctx.fillStyle = 'rgba(9, 13, 22, 0.86)';
+    // Outer pulsing ring
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5 + ratio * 3;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(tx, ty, tagW, tagH, 6) : ctx.rect(tx, ty, tagW, tagH);
-    ctx.fill();
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 1.5;
+    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
     ctx.stroke();
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(txt, tx + padX, ty + tagH / 2 + 0.5);
+    // Inner core
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r * 0.9);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.35, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.globalAlpha = 0.4 + ratio * 0.45;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crackling lightning spikes
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#fff';
+    const spikes = 4 + Math.floor(ratio * 6);
+    for (let i = 0; i < spikes; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r0 = r * 0.3;
+      const r1 = r * (0.95 + Math.random() * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      ctx.lineTo(x + Math.cos(a + 0.12) * ((r0 + r1) / 2), y + Math.sin(a - 0.12) * ((r0 + r1) / 2));
+      ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  function updateSummary(allBoxes) {
-    const counts = new Map();
-    for (const b of allBoxes) {
-      counts.set(b.category, (counts.get(b.category) || 0) + 1);
+  function drawSlash(s) {
+    const t = s.life / s.maxLife;
+    const easeOut = 1 - Math.pow(1 - t, 3);
+    const alpha = t < 0.2 ? 1 : Math.max(0, 1 - (t - 0.2) / 0.8);
+    const halfLen = (s.len / 2) * (t < 0.08 ? (t / 0.08) * 1.05 : 1.05);
+    const w = s.width * (1 - easeOut * 0.65);
+
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+    ctx.globalAlpha = alpha;
+
+    // 1. Dark spatial tear exterior
+    ctx.fillStyle = '#070204';
+    ctx.beginPath();
+    ctx.moveTo(-halfLen, 0);
+    ctx.quadraticCurveTo(0, -w * 1.55, halfLen, 0);
+    ctx.quadraticCurveTo(0, w * 1.55, -halfLen, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Crimson cursed-energy edge
+    ctx.strokeStyle = '#ff143c';
+    ctx.lineWidth = Math.max(2, w * 0.55);
+    ctx.shadowColor = '#ff002b';
+    ctx.shadowBlur = 24;
+    ctx.beginPath();
+    ctx.moveTo(-halfLen, 0);
+    ctx.quadraticCurveTo(0, -w * 0.85, halfLen, 0);
+    ctx.quadraticCurveTo(0, w * 0.85, -halfLen, 0);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 3. Blinding white inner blade line
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#fff5f7';
+    ctx.beginPath();
+    ctx.moveTo(-halfLen * 0.98, 0);
+    ctx.quadraticCurveTo(0, -Math.max(1.5, w * 0.28), halfLen * 0.98, 0);
+    ctx.quadraticCurveTo(0, Math.max(1.5, w * 0.28), -halfLen * 0.98, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 4. Jagged horizontal distortion lines (Sukuna-style space cleave)
+    if (s.style === 'kai') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = -3; i <= 3; i++) {
+        const lx = i * halfLen * 0.22;
+        const off = Math.sin(s.seed + i * 3.1 + t * 18) * w * 1.9;
+        ctx.moveTo(lx - 26, off);
+        ctx.lineTo(lx + 26, off + (i % 2 === 0 ? 4 : -4));
+      }
+      ctx.stroke();
     }
-    if (counts.size === 0) {
-      detectedSummary.innerHTML = '<span class="sum-chip">検出なし</span>';
-      return;
-    }
-    const html = [];
-    for (const [cat, cnt] of counts.entries()) {
-      html.push(`<span class="sum-chip">${cat}: ${cnt}</span>`);
-    }
-    detectedSummary.innerHTML = html.join('');
+
+    ctx.restore();
   }
 
-  function renderFrame(now) {
-    if (!running) return;
-    rafId = requestAnimationFrame(renderFrame);
-
-    const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
-    lastFrameTime = now;
-
-    // FPS counter
-    fpsFrames++;
-    if (now - fpsLast >= 600) {
-      const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
-      fpsPill.textContent = paused ? '停止中' : `${fps} FPS`;
-      fpsFrames = 0;
-      fpsLast = now;
+  function drawDomainOverlay(dt) {
+    if (domainTimer <= 0) return;
+    domainTimer -= dt;
+    domainNextSlash -= dt;
+    if (domainNextSlash <= 0) {
+      domainNextSlash = 0.08 + Math.random() * 0.08;
+      spawnSlash(
+        Math.random() * viewW,
+        Math.random() * viewH,
+        (Math.random() - 0.5) * Math.PI,
+        0.55 + Math.random() * 0.55,
+        'hachi'
+      );
+      shakeMag = Math.max(shakeMag, 6);
     }
+
+    const a = Math.min(1, domainTimer / 0.5);
+    ctx.save();
+    ctx.fillStyle = `rgba(90, 0, 18, ${0.34 * a})`;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Subtle dark shrine crest silhouette
+    ctx.strokeStyle = `rgba(255, 30, 66, ${0.42 * a})`;
+    ctx.lineWidth = 2.5;
+    const cx = viewW / 2;
+    const cy = viewH / 2;
+    const r = Math.min(viewW, viewH) * 0.34;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Gesture logic loop
+  function updateGesture(now, dt) {
+    if (!handLandmarker || !modelReady || mode !== 'camera' || videoEl.readyState < 2) return;
+    if (videoEl.currentTime === lastVideoTime) return;
+    lastVideoTime = videoEl.currentTime;
+
+    let res = null;
+    try {
+      res = handLandmarker.detectForVideo(videoEl, now);
+    } catch (e) {
+      return;
+    }
+
+    const hands = res?.landmarks || [];
+    const cooldown = now - lastTriggerTime < 420;
+
+    if (hands.length === 0) {
+      charge = Math.max(0, charge - dt * 2.5);
+      chargeStillTime = 0;
+      prevPoint = null;
+      currentPose = 'none';
+      posePill.textContent = '手をかざしてください';
+      setStatus('手・指トラッキング稼働中', 'ready');
+      handsCloseTime = 0;
+      lastHandsCount = 0;
+      return;
+    }
+
+    // Two hands brought close together -> 領域展開
+    if (hands.length === 2) {
+      const p1 = lmToView(hands[0][9]);
+      const p2 = lmToView(hands[1][9]);
+      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+      if (d < Math.min(viewW, viewH) * 0.28) {
+        handsCloseTime += dt;
+        posePill.textContent = `印を結んでいます… ${Math.min(100, Math.round(handsCloseTime * 125))}%`;
+        setStatus('領域展開チャージ中', 'charging');
+        drawChargeAura((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, Math.min(1, handsCloseTime / 0.8), 'kai');
+        if (handsCloseTime > 0.8 && !cooldown && domainTimer <= 0) {
+          fireDomain();
+          handsCloseTime = 0;
+        }
+        return;
+      }
+    }
+    handsCloseTime = 0;
+    lastHandsCount = hands.length;
+
+    const info = classifyHand(hands[0]);
+    currentPose = info.pose;
+    posePoint = info.pt;
+
+    // Velocity calculation
+    if (prevPoint) {
+      const ivx = (info.pt.x - prevPoint.x) / Math.max(0.016, dt);
+      const ivy = (info.pt.y - prevPoint.y) / Math.max(0.016, dt);
+      smoothVx = smoothVx * 0.45 + ivx * 0.55;
+      smoothVy = smoothVy * 0.45 + ivy * 0.55;
+    } else {
+      smoothVx = 0;
+      smoothVy = 0;
+    }
+    const speed = Math.hypot(smoothVx, smoothVy);
+    prevPoint = { x: info.pt.x, y: info.pt.y };
+
+    // Fist -> Open explosion combo
+    if (info.pose === 'fist') {
+      chargeType = 'fist';
+      charge = Math.min(1, charge + dt * 1.15);
+      lastFistTime = now;
+      posePill.textContent = `✊ 衝撃波チャージ ${Math.round(charge * 100)}%`;
+      setStatus('術式チャージ中', 'charging');
+    } else if (info.pose === 'open' && lastPose === 'fist' && now - lastFistTime < 750 && charge > 0.25 && !cooldown) {
+      fireShock(info.pt.x, info.pt.y);
+      charge = 0;
+      chargeType = null;
+    } else if (info.pose === 'kai_two') {
+      // 2-finger charge -> swipe = 解 (or hold still 1.6s = 領域展開)
+      chargeType = 'kai';
+      charge = Math.min(1, charge + dt * 1.15);
+      if (!twoFingerOrigin) twoFingerOrigin = { x: info.pt.x, y: info.pt.y };
+      const disp = Math.hypot(info.pt.x - twoFingerOrigin.x, info.pt.y - twoFingerOrigin.y);
+
+      if (speed > 480 && charge > 0.14 && !cooldown) {
+        const ang = Math.atan2(smoothVy, smoothVx);
+        fireKai(info.pt.x, info.pt.y, ang, Math.min(1.4, 0.7 + charge * 0.75));
+        charge = 0;
+        chargeStillTime = 0;
+        twoFingerOrigin = null;
+      } else {
+        if (disp < 38) {
+          chargeStillTime += dt;
+        } else {
+          chargeStillTime = 0;
+          twoFingerOrigin = { x: info.pt.x, y: info.pt.y };
+        }
+        if (chargeStillTime > 1.6 && !cooldown && domainTimer <= 0) {
+          fireDomain();
+          charge = 0;
+          chargeStillTime = 0;
+        } else {
+          posePill.textContent = `✌️ 解 チャージ ${Math.round(charge * 100)}%（振って斬る）`;
+          setStatus('術式チャージ中', 'charging');
+        }
+      }
+    } else if (info.pose === 'fuga_one' || info.pose === 'pinch') {
+      chargeType = 'fuga';
+      charge = Math.min(1, charge + dt * 1.2);
+      posePill.textContent = `☝️ 竈・開 チャージ ${Math.round(charge * 100)}%`;
+      setStatus('炎撃チャージ中', 'charging');
+      if (speed > 560 && charge > 0.25 && !cooldown) {
+        fireFuga(info.pt.x, info.pt.y, Math.atan2(smoothVy, smoothVx));
+        charge = 0;
+      }
+    } else if (info.pose === 'open') {
+      twoFingerOrigin = null;
+      chargeStillTime = 0;
+      if (speed > 760 && !cooldown) {
+        fireHachi(info.pt.x, info.pt.y);
+        charge = 0;
+      } else {
+        charge = Math.max(0, charge - dt * 1.8);
+        posePill.textContent = '🖐️ パー（素早く振って捌）';
+        setStatus('手・指トラッキング稼働中', 'ready');
+      }
+    } else {
+      twoFingerOrigin = null;
+      chargeStillTime = 0;
+      charge = Math.max(0, charge - dt * 1.6);
+      posePill.textContent = '手認識中…';
+      setStatus('手・指トラッキング稼働中', 'ready');
+    }
+
+    lastPose = info.pose;
+  }
+
+  let lastFrame = performance.now();
+  function loop(now) {
+    if (!running) return;
+    rafId = requestAnimationFrame(loop);
+
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
 
     ctx.clearRect(0, 0, viewW, viewH);
 
-    let srcEl = null;
-    let sw = 0;
-    let sh = 0;
-
-    if (mode === 'camera') {
-      if (paused) {
-        if (freezeCanvas.width > 0) {
-          const tr = getCoverTransform(freezeCanvas.width, freezeCanvas.height);
-          ctx.drawImage(freezeCanvas, tr.offX, tr.offY, tr.drawW, tr.drawH);
-        }
-      } else if (videoEl.readyState >= 2) {
-        srcEl = videoEl;
-        sw = videoEl.videoWidth;
-        sh = videoEl.videoHeight;
-      }
-    } else if (mode === 'demo') {
-      if (!paused) drawDemoScene(dt);
-      srcEl = demoCanvas;
-      sw = demoCanvas.width;
-      sh = demoCanvas.height;
-      const tr = getCoverTransform(sw, sh);
-      ctx.drawImage(demoCanvas, tr.offX, tr.offY, tr.drawW, tr.drawH);
+    // Subtle dark vignette in touch mode so effects pop
+    if (mode === 'touch') {
+      const bg = ctx.createRadialGradient(viewW / 2, viewH / 2, 40, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
+      bg.addColorStop(0, '#1e1018');
+      bg.addColorStop(1, '#060408');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    if (!paused && srcEl && sw > 0 && sh > 0) {
-      maybeRunAi(srcEl, sw, sh, now);
-      heurBoxes = analyzeRegions(srcEl, sw, sh, showAi ? aiBoxes : []);
+    // Screen shake transform
+    let sx = 0, sy = 0;
+    if (shakeMag > 0.2) {
+      sx = (Math.random() - 0.5) * shakeMag * 2;
+      sy = (Math.random() - 0.5) * shakeMag * 2;
+      shakeMag *= Math.pow(0.04, dt);
+    } else {
+      shakeMag = 0;
     }
 
-    // Draw order: floor/wall -> fence/sign -> AI objects (sharpest on top)
-    const activeEst = heurBoxes.filter((b) => {
-      if (b.category === '床' || b.category === '壁') return showFloorWall;
-      return showSignFence;
-    });
-    const activeAi = showAi ? aiBoxes : [];
+    ctx.save();
+    ctx.translate(sx, sy);
 
-    for (const b of activeEst) drawBox(b);
-    for (const b of activeAi) drawBox(b);
+    updateGesture(now, dt);
+    drawDomainOverlay(dt);
 
-    updateSummary([...activeAi, ...activeEst]);
+    // Touch charge preview
+    if (touchActive && touchCur) {
+      const ratio = Math.min(1, (now - touchStartTime) / 900);
+      drawChargeAura(touchCur.x, touchCur.y, 0.35 + ratio * 0.65, 'kai');
+    } else if (charge > 0.05 && currentPose !== 'none') {
+      drawChargeAura(posePoint.x, posePoint.y, charge, chargeType || 'kai');
+    }
+
+    // Rings
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.life += dt;
+      if (r.life >= r.maxLife) { rings.splice(i, 1); continue; }
+      const p = r.life / r.maxLife;
+      const rr = r.r + (r.maxR - r.r) * (1 - Math.pow(1 - p, 2.5));
+      ctx.save();
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = 1 - p;
+      ctx.lineWidth = r.width * (1 - p * 0.7);
+      ctx.shadowColor = r.color;
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Slashes
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const s = slashes[i];
+      s.life += dt;
+      if (s.life >= s.maxLife) { slashes.splice(i, 1); continue; }
+      drawSlash(s);
+    }
+
+    // Flames
+    for (let i = flames.length - 1; i >= 0; i--) {
+      const f = flames[i];
+      f.life += dt;
+      if (f.life >= f.maxLife) { flames.splice(i, 1); continue; }
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vx *= Math.pow(0.25, dt);
+      f.vy *= Math.pow(0.25, dt);
+      const p = f.life / f.maxLife;
+      ctx.save();
+      const col = p < 0.3 ? '#fff7d1' : (p < 0.65 ? '#ff7b00' : '#b91c1c');
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 1 - p;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.size * (1 - p * 0.55), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.life += dt;
+      if (pt.life >= pt.maxLife) { particles.splice(i, 1); continue; }
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= Math.pow(0.22, dt);
+      pt.vy *= Math.pow(0.22, dt);
+      const p = pt.life / pt.maxLife;
+      ctx.save();
+      ctx.fillStyle = pt.color;
+      ctx.globalAlpha = 1 - p;
+      ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Flash overlay
+    if (flashAlpha > 0.01) {
+      ctx.save();
+      ctx.fillStyle = flashColor;
+      ctx.globalAlpha = flashAlpha;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.restore();
+      flashAlpha *= Math.pow(0.015, dt);
+    } else {
+      flashAlpha = 0;
+    }
   }
 
-  async function startCamera() {
+  async function startCamera(nextFacing) {
+    ensureAudio();
     clearError();
+    facing = nextFacing;
+    if (stream) {
+      for (const t of stream.getTracks()) t.stop();
+      stream = null;
+    }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: { ideal: 'environment' },
+          facingMode: { ideal: facing },
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
         audio: false,
       });
       videoEl.srcObject = stream;
-      await videoEl.play();
+      videoEl.classList.toggle('mirrored', facing === 'user');
       videoEl.style.display = 'block';
+      await videoEl.play();
       mode = 'camera';
-      enterActiveUi();
-      loadAiModel();
+      enterActive(false);
+      initHandModel();
     } catch (err) {
-      showError('カメラを起動できませんでした。Safariのカメラ許可を確認するか、下の「デモ映像で試す」を使ってください。');
+      showError('カメラを起動できませんでした。Safariのカメラ許可を確認するか、「画面タッチで技を試す」を使ってください。');
     }
   }
 
-  function startDemo() {
+  function startTouchMode() {
+    ensureAudio();
     clearError();
     videoEl.style.display = 'none';
-    mode = 'demo';
-    demoTime = 0;
-    enterActiveUi();
-    loadAiModel();
+    mode = 'touch';
+    enterActive(true);
+    setStatus('タッチ操作モード', 'ready');
+    posePill.textContent = 'スワイプで「解」';
   }
 
-  function enterActiveUi() {
+  function enterActive(isTouch) {
     running = true;
-    paused = false;
-    pauseBtn.textContent = '一時停止';
-    pauseBtn.classList.remove('active');
-    aiBoxes = [];
-    heurBoxes = [];
     startScreen.style.display = 'none';
     hudTop.style.display = 'flex';
     hudBottom.style.display = 'flex';
-    lastFrameTime = performance.now();
-    fpsLast = performance.now();
-    fpsFrames = 0;
+    demoQuickBar.style.display = isTouch ? 'flex' : 'none';
+    flipBtn.style.display = isTouch ? 'none' : 'block';
+    lastFrame = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(renderFrame);
+    rafId = requestAnimationFrame(loop);
   }
 
   function stopAll() {
     running = false;
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
+    if (rafId) cancelAnimationFrame(rafId);
     if (stream) {
       for (const t of stream.getTracks()) t.stop();
       stream = null;
     }
     videoEl.srcObject = null;
     mode = null;
+    domainTimer = 0;
     hudTop.style.display = 'none';
     hudBottom.style.display = 'none';
+    guideSheet.classList.remove('open');
     startScreen.style.display = 'flex';
-    settingsPanel.classList.remove('open');
     clearError();
   }
 
-  // Event bindings
-  startCamBtn.addEventListener('click', startCamera);
-  startDemoBtn.addEventListener('click', startDemo);
-  backBtn.addEventListener('click', stopAll);
-
-  pauseBtn.addEventListener('click', () => {
-    paused = !paused;
-    pauseBtn.textContent = paused ? '再開' : '一時停止';
-    pauseBtn.classList.toggle('active', paused);
-    if (paused && mode === 'camera' && videoEl.readyState >= 2) {
-      freezeCanvas.width = videoEl.videoWidth;
-      freezeCanvas.height = videoEl.videoHeight;
-      freezeCtx.drawImage(videoEl, 0, 0);
-      videoEl.style.display = 'none';
-    } else if (!paused && mode === 'camera') {
-      videoEl.style.display = 'block';
+  // Touch / Mouse swipe on canvas works anytime (even in camera mode as backup!)
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!running) return;
+    ensureAudio();
+    touchActive = true;
+    touchStart = { x: e.clientX, y: e.clientY };
+    touchCur = { x: e.clientX, y: e.clientY };
+    touchStartTime = performance.now();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!touchActive) return;
+    touchCur = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!touchActive || !touchStart) return;
+    const dx = e.clientX - touchStart.x;
+    const dy = e.clientY - touchStart.y;
+    const d = Math.hypot(dx, dy);
+    const held = performance.now() - touchStartTime;
+    touchActive = false;
+    if (d > 38) {
+      const ang = Math.atan2(dy, dx);
+      const power = Math.min(1.4, 0.75 + held / 1100);
+      fireKai((touchStart.x + e.clientX) / 2, (touchStart.y + e.clientY) / 2, ang, power);
+    } else if (held > 650) {
+      fireDomain();
+    } else {
+      fireHachi(e.clientX, e.clientY);
     }
   });
 
-  settingsBtn.addEventListener('click', () => {
-    settingsPanel.classList.toggle('open');
+  // Buttons
+  startFrontBtn.addEventListener('click', () => startCamera('user'));
+  startRearBtn.addEventListener('click', () => startCamera('environment'));
+  startTouchBtn.addEventListener('click', startTouchMode);
+  backBtn.addEventListener('click', stopAll);
+
+  flipBtn.addEventListener('click', () => {
+    if (mode !== 'camera') return;
+    startCamera(facing === 'user' ? 'environment' : 'user');
   });
 
-  confSlider.addEventListener('input', () => {
-    const v = Number(confSlider.value);
-    minConf = v / 100;
-    confVal.textContent = `${v}%`;
+  guideBtn.addEventListener('click', () => {
+    guideSheet.classList.toggle('open');
   });
 
-  togAi.addEventListener('click', () => {
-    showAi = !showAi;
-    togAi.classList.toggle('active', showAi);
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? '音 ON' : '音 OFF';
+    soundBtn.classList.toggle('active', soundOn);
+    if (soundOn) ensureAudio();
   });
 
-  togSignFence.addEventListener('click', () => {
-    showSignFence = !showSignFence;
-    togSignFence.classList.toggle('active', showSignFence);
-  });
-
-  togFloorWall.addEventListener('click', () => {
-    showFloorWall = !showFloorWall;
-    togFloorWall.classList.toggle('active', showFloorWall);
-  });
-})();
+  for (const chip of document.querySelectorAll('.quick-chip')) {
+    chip.addEventListener('click', () => {
+      ensureAudio();
+      const k = chip.dataset.fire;
+      if (k === 'kai') fireKai(viewW / 2, viewH / 2, -0.25, 1.2);
+      if (k === 'hachi') fireHachi(viewW / 2, viewH / 2);
+      if (k === 'fuga') fireFuga(viewW / 2, viewH / 2);
+      if (k === 'shock') fireShock(viewW / 2, viewH / 2);
+      if (k === 'domain') fireDomain();
+    });
+  }
 </script>
 </body>
 </html>
