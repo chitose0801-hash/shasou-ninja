@@ -5,16 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>術式カメラ AR v5</title>
+<title>術式カメラ AR v6</title>
 <style>
   :root {
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
-    --crimson: #ff1e42;
-    --glass: rgba(12, 8, 12, 0.72);
-    --glass-border: rgba(255, 65, 95, 0.28);
+    --glass: rgba(10, 8, 14, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.16);
   }
 
   * {
@@ -30,7 +29,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #070508;
+    background: #060408;
     color: #f8fafc;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
     touch-action: none;
@@ -42,7 +41,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #070508;
+    background: #060408;
   }
 
   #videoEl {
@@ -51,11 +50,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    background: #070508;
-  }
-
-  #videoEl.mirrored {
-    transform: scaleX(-1);
+    background: #060408;
   }
 
   #fxCanvas {
@@ -77,9 +72,10 @@
     justify-content: center;
     padding: calc(20px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
     background:
-      radial-gradient(circle at 50% 25%, rgba(220, 20, 60, 0.28), transparent 52%),
-      radial-gradient(circle at 20% 80%, rgba(120, 10, 35, 0.22), transparent 45%),
-      linear-gradient(180deg, #0b060a 0%, #050306 100%);
+      radial-gradient(circle at 22% 24%, rgba(37, 99, 235, 0.25), transparent 44%),
+      radial-gradient(circle at 78% 28%, rgba(225, 29, 72, 0.26), transparent 44%),
+      radial-gradient(circle at 50% 82%, rgba(147, 51, 234, 0.22), transparent 46%),
+      linear-gradient(180deg, #09060c 0%, #050307 100%);
     z-index: 30;
     text-align: center;
   }
@@ -93,23 +89,23 @@
     font-size: 11.5px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    color: #fecdd3;
-    background: rgba(225, 29, 72, 0.18);
-    border: 1px solid rgba(255, 65, 95, 0.42);
+    color: #e9d5ff;
+    background: rgba(147, 51, 234, 0.2);
+    border: 1px solid rgba(192, 132, 252, 0.42);
     margin-bottom: 12px;
   }
 
   #startScreen h1 {
     margin: 0 0 8px;
     font-size: 30px;
-    letter-spacing: 0.04em;
-    text-shadow: 0 0 24px rgba(255, 30, 66, 0.55);
+    letter-spacing: 0.05em;
+    text-shadow: 0 0 24px rgba(168, 85, 247, 0.6);
   }
 
   #startScreen .sub {
     margin: 0 0 18px;
     font-size: 13.5px;
-    line-height: 1.6;
+    line-height: 1.55;
     color: #cbd5e1;
     max-width: 340px;
   }
@@ -125,8 +121,8 @@
   }
 
   .move-card {
-    background: rgba(20, 10, 16, 0.72);
-    border: 1px solid rgba(255, 65, 95, 0.2);
+    background: rgba(14, 10, 20, 0.74);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 11px;
     padding: 8px 11px;
     font-size: 12px;
@@ -138,13 +134,13 @@
 
   .move-card .icon {
     font-size: 18px;
-    width: 24px;
+    width: 26px;
     text-align: center;
     flex-shrink: 0;
   }
 
   .move-card strong {
-    color: #fff1f2;
+    color: #f8fafc;
     font-size: 12.5px;
   }
 
@@ -175,21 +171,15 @@
   .btn:active { transform: scale(0.98); }
 
   .btn-primary {
-    background: linear-gradient(135deg, #be123c, #ff1e42);
+    background: linear-gradient(135deg, #be123c, #9333ea 55%, #2563eb);
     color: #fff;
-    box-shadow: 0 8px 26px rgba(225, 29, 72, 0.42);
-  }
-
-  .btn-secondary {
-    background: rgba(255, 255, 255, 0.08);
-    color: #f8fafc;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 8px 26px rgba(147, 51, 234, 0.38);
   }
 
   .btn-ghost {
-    background: rgba(255, 30, 66, 0.1);
-    color: #fecdd3;
-    border: 1px solid rgba(255, 30, 66, 0.28);
+    background: rgba(255, 255, 255, 0.08);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.18);
     font-size: 13.5px;
     padding: 11px 14px;
   }
@@ -227,8 +217,8 @@
     -webkit-backdrop-filter: blur(10px);
     font-size: 12px;
     font-weight: 700;
-    color: #ffe4e6;
-    max-width: 68%;
+    color: #f8fafc;
+    max-width: 65%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -243,26 +233,22 @@
   }
   .dot.ready { background: #34d399; }
   .dot.error { background: #f87171; }
-  .dot.charging { background: #ff1e42; box-shadow: 0 0 8px #ff1e42; }
+  .dot.active { background: #c084fc; box-shadow: 0 0 8px #c084fc; }
 
   #skillBanner {
     position: fixed;
-    top: 18%;
+    top: 19%;
     left: 50%;
     transform: translate(-50%, -50%) scale(0.9);
-    font-size: 40px;
+    font-size: 46px;
     font-weight: 900;
     letter-spacing: 0.14em;
     color: #fff;
-    text-shadow:
-      0 0 18px rgba(255, 20, 60, 0.95),
-      0 0 38px rgba(255, 0, 40, 0.8),
-      0 3px 0 #000;
     opacity: 0;
     pointer-events: none;
     z-index: 22;
     white-space: nowrap;
-    transition: opacity 0.18s ease, transform 0.18s ease;
+    transition: opacity 0.16s ease, transform 0.16s ease;
   }
 
   #skillBanner.show {
@@ -291,11 +277,11 @@
 
   .quick-chip {
     flex: 0 0 auto;
-    border: 1px solid rgba(255, 65, 95, 0.42);
-    background: rgba(24, 8, 14, 0.78);
-    color: #ffe4e6;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(14, 10, 20, 0.8);
+    color: #f8fafc;
     border-radius: 999px;
-    padding: 7px 12px;
+    padding: 7px 13px;
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
@@ -312,7 +298,7 @@
     flex: 1;
     border: 1px solid rgba(255, 255, 255, 0.16);
     background: var(--glass);
-    color: #f8fafc;
+    color: #cbd5e1;
     border-radius: 12px;
     padding: 10px 6px;
     font-size: 12px;
@@ -323,20 +309,20 @@
   }
 
   .mini-btn.active {
-    border-color: rgba(255, 30, 66, 0.75);
-    background: rgba(225, 29, 72, 0.25);
-    color: #ffe4e6;
+    border-color: rgba(192, 132, 252, 0.72);
+    background: rgba(147, 51, 234, 0.26);
+    color: #fff;
   }
 
-  /* Guide modal */
+  /* Guide sheet */
   #guideSheet {
     position: fixed;
     left: 12px;
     right: 12px;
     bottom: calc(68px + var(--safe-bottom));
     display: none;
-    background: rgba(14, 8, 14, 0.92);
-    border: 1px solid rgba(255, 65, 95, 0.35);
+    background: rgba(12, 8, 18, 0.92);
+    border: 1px solid rgba(192, 132, 252, 0.34);
     border-radius: 16px;
     padding: 14px;
     z-index: 25;
@@ -349,7 +335,7 @@
   #guideSheet h3 {
     margin: 0 0 9px;
     font-size: 13.5px;
-    color: #fecdd3;
+    color: #e9d5ff;
   }
 
   #guideSheet .g-item {
@@ -388,44 +374,43 @@
 <div id="skillBanner">解</div>
 
 <div id="startScreen">
-  <div class="badge">v5 · 指ジェスチャー術式 AR</div>
+  <div class="badge">v6 · 宿儺＆五条 術式カメラ</div>
   <h1>術式カメラ</h1>
   <p class="sub">
-    検知ボックスはいったん非表示にして、手と指の形・動きだけで術式を判定して空間にエフェクトを撃てるようにしました。
+    背面カメラ専用。指の動きから術式を判定し、空間が真っ二つにズレる斬撃や「蒼・赫・茈」を放てます。
   </p>
 
   <div class="move-preview">
     <div class="move-card">
       <div class="icon">✌️</div>
-      <div><strong>解（かい）空間一閃</strong><span>指2本揃えてチャージ → 横/斜めにスライドでスパッと斬る</span></div>
-    </div>
-    <div class="move-card">
-      <div class="icon">🖐️</div>
-      <div><strong>捌（はち）連撃クロスカット</strong><span>パーで素早く振る → 画面全体に赤黒の網状斬撃</span></div>
+      <div><strong>解（かい）空間断絶</strong><span>指2本を伸ばしてそのままスライド（チャージなし即斬撃・画面が切れてズレる！）</span></div>
     </div>
     <div class="move-card">
       <div class="icon">☝️</div>
-      <div><strong>竈・開（炎撃）</strong><span>指1本またはつまむ形で溜める → 前に払って爆炎</span></div>
+      <div><strong>術式順転「蒼」</strong><span>人差し指1本を立てて掲げる → 周囲を吸い込む蒼い引力球</span></div>
     </div>
     <div class="move-card">
-      <div class="icon">✊→🖐️</div>
-      <div><strong>衝撃波（蒼・赤）</strong><span>グーで力を溜めて → 一気にパーに開いて爆発</span></div>
+      <div class="icon">👌</div>
+      <div><strong>術式反転「赫」</strong><span>親指と人差し指をつまんでパッと弾く → 吹き飛ばす真紅の斥力弾</span></div>
+    </div>
+    <div class="move-card">
+      <div class="icon">🤞</div>
+      <div><strong>虚式「茈（むらさき）」</strong><span>人差し指と中指を交差（無量空処の印）/ 両手で蒼＋赫を衝突</span></div>
     </div>
     <div class="move-card">
       <div class="icon">🙏</div>
-      <div><strong>領域展開・伏魔御廚子</strong><span>両手を合わせる / 指2本を静止1.6秒フルチャージ</span></div>
+      <div><strong>伏魔御廚子（領域展開）</strong><span>両手を開いて合わせる → 空間を切り刻む斬撃の嵐</span></div>
     </div>
   </div>
 
   <div class="btn-stack">
-    <button id="startFrontBtn" class="btn btn-primary">内カメラで始める（手が見やすい）</button>
-    <button id="startRearBtn" class="btn btn-secondary">背面カメラで始める</button>
+    <button id="startRearBtn" class="btn btn-primary">背面カメラで開始</button>
     <button id="startTouchBtn" class="btn btn-ghost">画面タッチで技を試す（カメラ不要）</button>
   </div>
 
   <p class="note">
-    手と指の解析は端末内だけで行われ、映像は外部に送信されません。<br>
-    初回はハンドトラッキングAIの読込に数秒かかります。
+    手と指の認識は端末内だけで実行され、映像は外部に送信されません。<br>
+    「文字 ON/OFF」で技名テキストの表示を切り替えられます。
   </p>
 </div>
 
@@ -440,26 +425,26 @@
 <div id="errorBanner"></div>
 
 <div id="guideSheet">
-  <h3>術式コマンド一覧</h3>
-  <div class="g-item">✌️ <strong>解（かい）</strong>：人差し指＋中指を揃えて立ててチャージ → スライドした方向に空間を一閃</div>
-  <div class="g-item">🖐️ <strong>捌（はち）</strong>：パーで素早く横・斜めに振る → 連撃クロスカット</div>
-  <div class="g-item">☝️ <strong>竈・開（かまど）</strong>：人差し指1本 or つまむ形でチャージ → 振る/離して炎の衝撃</div>
-  <div class="g-item">✊→🖐️ <strong>衝撃波</strong>：グーで溜めて → パッと開いて大衝撃波</div>
-  <div class="g-item">🙏 <strong>領域展開</strong>：両手を近づける / 指2本を静止1.6秒キープで空間侵食</div>
+  <h3>術式ポーズ一覧</h3>
+  <div class="g-item">✌️ <strong>解（かい）</strong>：指2本を揃えてスライド（チャージなし即発動・画面がズレる）</div>
+  <div class="g-item">☝️ <strong>蒼（あお）</strong>：人差し指1本を立てて保持（吸い込む引力球）</div>
+  <div class="g-item">👌→☝️ <strong>赫（あか）</strong>：親指＆人差し指をつまんでパッと離す／前へ弾く</div>
+  <div class="g-item">🤞 <strong>虚式「茈」</strong>：人差し指と中指を交差、または両手で蒼と赫を近づける</div>
+  <div class="g-item">🙏 <strong>領域展開</strong>：両手を開いて掌を合わせる</div>
 </div>
 
 <div id="hudBottom">
   <div id="demoQuickBar">
     <button class="quick-chip" data-fire="kai">解</button>
-    <button class="quick-chip" data-fire="hachi">捌</button>
-    <button class="quick-chip" data-fire="fuga">竈・開</button>
-    <button class="quick-chip" data-fire="shock">衝撃波</button>
+    <button class="quick-chip" data-fire="ao">蒼</button>
+    <button class="quick-chip" data-fire="aka">赫</button>
+    <button class="quick-chip" data-fire="murasaki">茈</button>
     <button class="quick-chip" data-fire="domain">領域展開</button>
   </div>
   <div class="action-bar">
     <button id="guideBtn" class="mini-btn">技ガイド</button>
+    <button id="textBtn" class="mini-btn active">文字 ON</button>
     <button id="soundBtn" class="mini-btn active">音 ON</button>
-    <button id="flipBtn" class="mini-btn">カメラ切替</button>
     <button id="backBtn" class="mini-btn">戻る</button>
   </div>
 </div>
@@ -472,7 +457,6 @@
   const ctx = canvas.getContext('2d');
 
   const startScreen = document.getElementById('startScreen');
-  const startFrontBtn = document.getElementById('startFrontBtn');
   const startRearBtn = document.getElementById('startRearBtn');
   const startTouchBtn = document.getElementById('startTouchBtn');
 
@@ -485,10 +469,14 @@
   const skillBanner = document.getElementById('skillBanner');
   const guideSheet = document.getElementById('guideSheet');
   const guideBtn = document.getElementById('guideBtn');
+  const textBtn = document.getElementById('textBtn');
   const soundBtn = document.getElementById('soundBtn');
-  const flipBtn = document.getElementById('flipBtn');
   const backBtn = document.getElementById('backBtn');
   const errorBanner = document.getElementById('errorBanner');
+
+  // Offscreen canvas storing live frame snapshot for real screen-cut displacement
+  const snapCanvas = document.createElement('canvas');
+  const snapCtx = snapCanvas.getContext('2d');
 
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
@@ -500,6 +488,8 @@
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
+    snapCanvas.width = canvas.width;
+    snapCanvas.height = canvas.height;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   window.addEventListener('resize', resize);
@@ -507,7 +497,6 @@
 
   // State
   let mode = null; // 'camera' | 'touch'
-  let facing = 'user'; // 'user' (front mirrored) | 'environment' (rear)
   let stream = null;
   let running = false;
   let rafId = null;
@@ -518,37 +507,43 @@
   let lastVideoTime = -1;
 
   let soundOn = true;
+  let showText = true;
   let audioCtx = null;
 
   // VFX state
   const slashes = [];
   const particles = [];
   const rings = [];
-  const flames = [];
   let flashAlpha = 0;
   let flashColor = '#ffffff';
   let shakeMag = 0;
-  let domainTimer = 0;
-  let domainNextSlash = 0;
   let bannerTimer = null;
 
-  // Hand gesture tracking state
-  let currentPose = 'none';
-  let posePoint = { x: viewW / 2, y: viewH / 2 };
-  let charge = 0; // 0..1
-  let chargeType = null; // 'kai' | 'fuga' | 'fist'
-  let chargeStillTime = 0;
-  let prevPoint = null;
+  // Screen-split state for 解 (spatial cleave!)
+  let splitEffect = null; // { x, y, angle, life, maxLife, shiftMax, alongMax, hasSnap }
+
+  // Gojo orb states
+  let aoActive = false;
+  let aoPos = { x: viewW / 2, y: viewH / 2 };
+  let aoPower = 0; // 0..1
+  let akaOrbs = []; // { x, y, r, life, maxLife }
+  let murasakiSeq = null; // { stage: 'merge'|'blast', t, cx, cy }
+  let domainTimer = 0;
+  let domainNextSlash = 0;
+
+  // Gesture tracking
+  let prevPt = null;
   let smoothVx = 0;
   let smoothVy = 0;
   let lastPose = 'none';
-  let lastFistTime = 0;
+  let lastPinchTime = 0;
   let lastTriggerTime = 0;
-  let lastHandsCount = 0;
-  let handsCloseTime = 0;
-  let twoFingerOrigin = null;
+  let crossHoldTime = 0;
+  let palmHoldTime = 0;
+  let twoHandMergeTime = 0;
+  let aoTouchTimer = 0;
 
-  // Touch drag fallback state
+  // Touch drag fallback
   let touchActive = false;
   let touchStart = null;
   let touchCur = null;
@@ -565,128 +560,74 @@
     }
   }
 
-  function playSlashSound(heavy = false) {
+  function playSlashSound(heavy = true) {
     if (!soundOn || !audioCtx) return;
     const now = audioCtx.currentTime;
-    const dur = heavy ? 0.34 : 0.22;
-    const bufSize = Math.floor(audioCtx.sampleRate * dur);
-    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const dur = heavy ? 0.34 : 0.18;
+    const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * dur), audioCtx.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      const t = i / bufSize;
-      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, heavy ? 1.5 : 2.1);
-    }
-    const noise = audioCtx.createBufferSource();
-    noise.buffer = buf;
-
-    const filter = audioCtx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(heavy ? 3200 : 4200, now);
-    filter.frequency.exponentialRampToValueAtTime(heavy ? 240 : 420, now + dur);
-    filter.Q.value = heavy ? 1.6 : 2.2;
-
-    const gain = audioCtx.createGain();
-    gain.gain.setValueAtTime(heavy ? 0.35 : 0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-    noise.connect(filter).connect(gain).connect(audioCtx.destination);
-    noise.start(now);
-
-    // Sub impact
-    const osc = audioCtx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(heavy ? 180 : 240, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-    const og = audioCtx.createGain();
-    og.gain.setValueAtTime(heavy ? 0.28 : 0.16, now);
-    og.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(og).connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.19);
-  }
-
-  function playFireSound() {
-    if (!soundOn || !audioCtx) return;
-    const now = audioCtx.currentTime;
-    const dur = 0.55;
-    const bufSize = Math.floor(audioCtx.sampleRate * dur);
-    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      const t = i / bufSize;
-      d[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * (1 - t * 0.4);
+    for (let i = 0; i < d.length; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, heavy ? 1.4 : 2.2);
     }
     const noise = audioCtx.createBufferSource();
     noise.buffer = buf;
     const f = audioCtx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(1400, now);
-    f.frequency.exponentialRampToValueAtTime(220, now + dur);
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(heavy ? 3600 : 4200, now);
+    f.frequency.exponentialRampToValueAtTime(heavy ? 180 : 420, now + dur);
+    f.Q.value = heavy ? 1.5 : 2.2;
     const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.32, now);
+    g.gain.setValueAtTime(heavy ? 0.38 : 0.2, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     noise.connect(f).connect(g).connect(audioCtx.destination);
     noise.start(now);
+
+    const osc = audioCtx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 170 : 220, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.18);
+    const og = audioCtx.createGain();
+    og.gain.setValueAtTime(heavy ? 0.3 : 0.14, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(og).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
   }
 
-  function playDomainSound() {
-    if (!soundOn || !audioCtx) return;
-    const now = audioCtx.currentTime;
-    const osc1 = audioCtx.createOscillator();
-    const osc2 = audioCtx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc2.type = 'sine';
-    osc1.frequency.setValueAtTime(62, now);
-    osc1.frequency.exponentialRampToValueAtTime(38, now + 1.4);
-    osc2.frequency.setValueAtTime(124, now);
-    osc2.frequency.exponentialRampToValueAtTime(55, now + 1.4);
-
-    const lp = audioCtx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 340;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.28, now + 0.15);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
-
-    osc1.connect(lp);
-    osc2.connect(lp);
-    lp.connect(g).connect(audioCtx.destination);
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 1.65);
-    osc2.stop(now + 1.65);
-  }
-
-  function playShockSound() {
+  function playBlastSound(baseFreq, endFreq, dur, gainVal) {
     if (!soundOn || !audioCtx) return;
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.42);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, now);
+    lp.frequency.exponentialRampToValueAtTime(180, now + dur);
     const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.36, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
-    osc.connect(g).connect(audioCtx.destination);
+    g.gain.setValueAtTime(gainVal, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(lp).connect(g).connect(audioCtx.destination);
     osc.start(now);
-    osc.stop(now + 0.45);
+    osc.stop(now + dur + 0.02);
   }
 
-  function showBanner(text, color = '#ff1e42') {
+  function showBanner(text, color) {
+    if (!showText) return;
     skillBanner.textContent = text;
     skillBanner.style.textShadow = `0 0 18px ${color}, 0 0 40px ${color}, 0 3px 0 #000`;
     skillBanner.classList.add('show');
     if (bannerTimer) clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(() => skillBanner.classList.remove('show'), 820);
+    bannerTimer = setTimeout(() => skillBanner.classList.remove('show'), 800);
   }
 
   function setStatus(text, state) {
     statusText.textContent = text;
-    statusDot.classList.remove('ready', 'error', 'charging');
+    statusDot.classList.remove('ready', 'error', 'active');
     if (state === 'ready') statusDot.classList.add('ready');
     if (state === 'error') statusDot.classList.add('error');
-    if (state === 'charging') statusDot.classList.add('charging');
+    if (state === 'active') statusDot.classList.add('active');
   }
 
   function showError(msg) {
@@ -712,15 +653,14 @@
         },
         runningMode: 'VIDEO',
         numHands: 2,
-        minHandDetectionConfidence: 0.45,
-        minHandPresenceConfidence: 0.45,
-        minTrackingConfidence: 0.4,
+        minHandDetectionConfidence: 0.42,
+        minHandPresenceConfidence: 0.42,
+        minTrackingConfidence: 0.38,
       });
       modelReady = true;
       modelLoading = false;
       setStatus('手・指トラッキング稼働中', 'ready');
     } catch (e) {
-      // Fallback to CPU delegate if GPU fails on older Safari
       try {
         const vision = await FilesetResolver.forVisionTasks(
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
@@ -747,23 +687,23 @@
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
-  function lmToView(lm) {
-    const sw = videoEl.videoWidth || viewW;
-    const sh = videoEl.videoHeight || viewH;
+  function getCoverRect(sw, sh) {
     const scale = Math.max(viewW / sw, viewH / sh);
     const drawW = sw * scale;
     const drawH = sh * scale;
-    const offX = (viewW - drawW) / 2;
-    const offY = (viewH - drawH) / 2;
-    const nx = facing === 'user' ? (1 - lm.x) : lm.x;
-    return {
-      x: offX + nx * drawW,
-      y: offY + lm.y * drawH,
-    };
+    return { scale, drawW, drawH, offX: (viewW - drawW) / 2, offY: (viewH - drawH) / 2 };
+  }
+
+  function lmToView(lm) {
+    const sw = videoEl.videoWidth || viewW;
+    const sh = videoEl.videoHeight || viewH;
+    const r = getCoverRect(sw, sh);
+    return { x: r.offX + lm.x * r.drawW, y: r.offY + lm.y * r.drawH };
   }
 
   function classifyHand(lms) {
     const wrist = lms[0];
+    const palmScale = Math.max(0.05, dist(wrist, lms[9]));
     const isExt = (tipIdx, pipIdx) => dist(lms[tipIdx], wrist) > dist(lms[pipIdx], wrist) * 1.12;
 
     const indexExt = isExt(8, 6);
@@ -771,204 +711,251 @@
     const ringExt = isExt(16, 14);
     const pinkyExt = isExt(20, 18);
 
-    const pinchDist = dist(lms[4], lms[8]) / Math.max(0.05, dist(wrist, lms[9]));
-    const indexMiddleDist = dist(lms[8], lms[12]) / Math.max(0.05, dist(wrist, lms[9]));
+    const pinchDist = dist(lms[4], lms[8]) / palmScale;
+    const tip2Dist = dist(lms[8], lms[12]) / palmScale;
 
-    if (pinchDist < 0.36 && !ringExt) {
+    // Crossed index + middle (無量空処の印 -> 虚式「茈」 trigger on 1 hand!)
+    if (indexExt && middleExt && !ringExt && !pinkyExt) {
+      const pipCross = (lms[8].x - lms[12].x) * (lms[6].x - lms[10].x) < 0;
+      if (pipCross || tip2Dist < 0.22) {
+        const mid = { x: (lms[8].x + lms[12].x) / 2, y: (lms[8].y + lms[12].y) / 2 };
+        return { pose: 'cross', pt: lmToView(mid) };
+      }
+      const mid = { x: (lms[8].x + lms[12].x) / 2, y: (lms[8].y + lms[12].y) / 2 };
+      return { pose: 'kai_two', pt: lmToView(mid) };
+    }
+
+    // Pinch (thumb + index) -> 赫 charge
+    if (pinchDist < 0.38 && !ringExt) {
       return { pose: 'pinch', pt: lmToView(lms[8]) };
     }
-    if (indexExt && middleExt && !ringExt && !pinkyExt) {
-      // 2 fingers extended (together or V) -> 解
-      const mid = { x: (lms[8].x + lms[12].x) / 2, y: (lms[8].y + lms[12].y) / 2 };
-      return { pose: 'kai_two', pt: lmToView(mid), together: indexMiddleDist < 0.42 };
-    }
+
+    // Single index finger raised -> 蒼 (attraction orb)
     if (indexExt && !middleExt && !ringExt && !pinkyExt) {
-      return { pose: 'fuga_one', pt: lmToView(lms[8]) };
+      return { pose: 'ao_one', pt: lmToView(lms[8]) };
     }
+
+    // Open palm
     if (indexExt && middleExt && ringExt && pinkyExt) {
       return { pose: 'open', pt: lmToView(lms[9]) };
     }
-    if (!indexExt && !middleExt && !ringExt && !pinkyExt) {
-      return { pose: 'fist', pt: lmToView(lms[9]) };
-    }
+
     return { pose: 'other', pt: lmToView(lms[9]) };
   }
 
-  // VFX Spawners
+  // Capture current screen frame to snapCanvas for real split-shift visual!
+  function captureFrameSnapshot() {
+    snapCtx.save();
+    snapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mode === 'camera' && videoEl.readyState >= 2) {
+      const r = getCoverRect(videoEl.videoWidth, videoEl.videoHeight);
+      snapCtx.drawImage(videoEl, r.offX, r.offY, r.drawW, r.drawH);
+      snapCtx.restore();
+      return true;
+    } else if (mode === 'touch') {
+      const bg = snapCtx.createRadialGradient(viewW / 2, viewH / 2, 40, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
+      bg.addColorStop(0, '#2a1628');
+      bg.addColorStop(0.55, '#110a16');
+      bg.addColorStop(1, '#060408');
+      snapCtx.fillStyle = bg;
+      snapCtx.fillRect(0, 0, viewW, viewH);
+      // Subtle grid lines so displacement reads sharply in touch mode too!
+      snapCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+      snapCtx.lineWidth = 1;
+      for (let gx = 0; gx < viewW; gx += 48) {
+        snapCtx.beginPath(); snapCtx.moveTo(gx, 0); snapCtx.lineTo(gx, viewH); snapCtx.stroke();
+      }
+      for (let gy = 0; gy < viewH; gy += 48) {
+        snapCtx.beginPath(); snapCtx.moveTo(0, gy); snapCtx.lineTo(viewW, gy); snapCtx.stroke();
+      }
+      snapCtx.restore();
+      return true;
+    }
+    snapCtx.restore();
+    return false;
+  }
+
   function spawnSlash(x, y, angle, power = 1, style = 'kai') {
-    const len = Math.max(viewW, viewH) * (0.95 + power * 0.45);
-    const width = (style === 'kai' ? 24 : 13) * (0.75 + power * 0.65);
+    const len = Math.max(viewW, viewH) * (1.2 + power * 0.3);
+    const width = (style === 'kai' ? 22 : 12) * (0.85 + power * 0.45);
     slashes.push({
       x, y, angle, len, width,
       life: 0,
-      maxLife: style === 'kai' ? 0.56 + power * 0.18 : 0.36,
+      maxLife: style === 'kai' ? 0.54 : 0.32,
       style,
       seed: Math.random() * 1000,
     });
-
-    // Sparks flying off the tear
-    const count = style === 'kai' ? Math.round(34 + power * 28) : 14;
+    const count = style === 'kai' ? 42 : 10;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     for (let i = 0; i < count; i++) {
       const along = (Math.random() - 0.5) * len * 0.72;
       const side = Math.random() < 0.5 ? -1 : 1;
-      const speed = 120 + Math.random() * 440;
-      const pa = angle + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.9;
+      const speed = 130 + Math.random() * 440;
+      const pa = angle + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.8;
       particles.push({
         x: x + cos * along,
         y: y + sin * along,
         vx: Math.cos(pa) * speed,
         vy: Math.sin(pa) * speed,
         size: 1.8 + Math.random() * 3.8,
-        color: Math.random() < 0.35 ? '#ffffff' : (Math.random() < 0.7 ? '#ff1e42' : '#18050a'),
+        color: Math.random() < 0.35 ? '#ffffff' : (Math.random() < 0.72 ? '#ff1e42' : '#18050a'),
         life: 0,
-        maxLife: 0.32 + Math.random() * 0.45,
+        maxLife: 0.3 + Math.random() * 0.42,
       });
     }
   }
 
-  function fireKai(x, y, angle, power = 1) {
+  // Techniques
+  function fireKai(x, y, angle) {
     ensureAudio();
     playSlashSound(true);
-    spawnSlash(x, y, angle, power, 'kai');
-    flashColor = '#ff2244';
-    flashAlpha = 0.28 + power * 0.14;
-    shakeMag = 11 + power * 10;
+    const hasSnap = captureFrameSnapshot();
+    splitEffect = {
+      x, y, angle,
+      life: 0,
+      maxLife: 0.58,
+      shiftMax: 38,   // perpendicular separation px
+      alongMax: 28,   // shear slide along cut line px
+      hasSnap,
+    };
+    spawnSlash(x, y, angle, 1.1, 'kai');
+    flashColor = '#ff1e42';
+    flashAlpha = 0.24;
+    shakeMag = 14;
     showBanner('解', '#ff1e42');
     lastTriggerTime = performance.now();
   }
 
-  function fireHachi(cx = viewW / 2, cy = viewH / 2) {
+  function fireAka(x, y) {
     ensureAudio();
-    const count = 5;
-    for (let i = 0; i < count; i++) {
-      setTimeout(() => {
-        playSlashSound(false);
-        const angle = (i % 2 === 0 ? -0.55 : 0.62) + (Math.random() - 0.5) * 0.5;
-        const ox = cx + (Math.random() - 0.5) * viewW * 0.45;
-        const oy = cy + (Math.random() - 0.5) * viewH * 0.42;
-        spawnSlash(ox, oy, angle, 0.78, 'hachi');
-        shakeMag = Math.max(shakeMag, 8);
-      }, i * 65);
-    }
-    flashColor = '#ff0f3a';
-    flashAlpha = 0.24;
-    showBanner('捌', '#ff0f3a');
-    lastTriggerTime = performance.now();
-  }
-
-  function fireFuga(x, y, angle = 0) {
-    ensureAudio();
-    playFireSound();
-    rings.push({ x, y, r: 12, maxR: Math.max(viewW, viewH) * 0.68, color: '#ff6b00', life: 0, maxLife: 0.62, width: 16 });
-    rings.push({ x, y, r: 6, maxR: Math.max(viewW, viewH) * 0.44, color: '#fff3c4', life: 0, maxLife: 0.42, width: 8 });
-    for (let i = 0; i < 62; i++) {
-      const a = angle + (Math.random() - 0.5) * Math.PI * 2;
-      const spd = 140 + Math.random() * 560;
-      flames.push({
-        x, y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - 60,
-        size: 8 + Math.random() * 24,
-        life: 0,
-        maxLife: 0.45 + Math.random() * 0.55,
-      });
-    }
-    flashColor = '#ff9900';
-    flashAlpha = 0.34;
-    shakeMag = 14;
-    showBanner('竈・開', '#ff7b00');
-    lastTriggerTime = performance.now();
-  }
-
-  function fireShock(x, y) {
-    ensureAudio();
-    playShockSound();
-    rings.push({ x, y, r: 18, maxR: Math.max(viewW, viewH) * 0.78, color: '#38bdf8', life: 0, maxLife: 0.68, width: 22 });
-    rings.push({ x, y, r: 10, maxR: Math.max(viewW, viewH) * 0.54, color: '#ff2b55', life: 0, maxLife: 0.52, width: 12 });
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.1;
-      const spd = 220 + Math.random() * 380;
+    playBlastSound(320, 48, 0.45, 0.32);
+    akaOrbs.push({ x, y, r: 16, life: 0, maxLife: 0.65 });
+    rings.push({ x, y, r: 14, maxR: Math.max(viewW, viewH) * 0.72, color: '#ff1e3c', life: 0, maxLife: 0.58, width: 22 });
+    rings.push({ x, y, r: 8, maxR: Math.max(viewW, viewH) * 0.48, color: '#ffd6de', life: 0, maxLife: 0.4, width: 10 });
+    for (let i = 0; i < 46; i++) {
+      const a = (i / 46) * Math.PI * 2 + (Math.random() - 0.5) * 0.1;
+      const spd = 240 + Math.random() * 440;
       particles.push({
         x, y,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
         size: 2.5 + Math.random() * 4.5,
-        color: i % 2 === 0 ? '#38bdf8' : '#ff3366',
+        color: i % 3 === 0 ? '#ffffff' : '#ff1e3c',
         life: 0,
-        maxLife: 0.4 + Math.random() * 0.35,
+        maxLife: 0.36 + Math.random() * 0.35,
       });
     }
-    flashColor = '#e0f2fe';
-    flashAlpha = 0.3;
+    flashColor = '#ff1e3c';
+    flashAlpha = 0.34;
     shakeMag = 16;
-    showBanner('衝撃波', '#38bdf8');
+    showBanner('赫', '#ff1e3c');
+    lastTriggerTime = performance.now();
+  }
+
+  function fireMurasaki(cx = viewW / 2, cy = viewH / 2) {
+    ensureAudio();
+    playBlastSound(180, 36, 1.05, 0.38);
+    murasakiSeq = { stage: 'merge', t: 0, cx, cy };
+    showBanner('茈', '#c084fc');
     lastTriggerTime = performance.now();
   }
 
   function fireDomain() {
     ensureAudio();
-    playDomainSound();
-    domainTimer = 2.9;
+    playBlastSound(68, 34, 1.5, 0.35);
+    domainTimer = 2.6;
     domainNextSlash = 0;
-    rings.push({ x: viewW / 2, y: viewH / 2, r: 20, maxR: Math.max(viewW, viewH) * 0.9, color: '#ff0033', life: 0, maxLife: 1.0, width: 18 });
+    rings.push({ x: viewW / 2, y: viewH / 2, r: 20, maxR: Math.max(viewW, viewH) * 0.9, color: '#ff0033', life: 0, maxLife: 0.95, width: 18 });
     flashColor = '#88001b';
-    flashAlpha = 0.52;
+    flashAlpha = 0.48;
     shakeMag = 18;
     showBanner('伏魔御廚子', '#ff0033');
     lastTriggerTime = performance.now();
   }
 
-  // Drawing helpers
-  function drawChargeAura(x, y, ratio, type) {
-    if (ratio <= 0.04) return;
-    ctx.save();
-    const color = type === 'fuga' ? '#ff8800' : (type === 'fist' ? '#38bdf8' : '#ff1e42');
-    const r = 16 + ratio * 38;
-
-    // Outer pulsing ring
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.5 + ratio * 3;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 18;
-    ctx.beginPath();
-    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
-    ctx.stroke();
-
-    // Inner core
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r * 0.9);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.35, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.globalAlpha = 0.4 + ratio * 0.45;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Crackling lightning spikes
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#fff';
-    const spikes = 4 + Math.floor(ratio * 6);
-    for (let i = 0; i < spikes; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r0 = r * 0.3;
-      const r1 = r * (0.95 + Math.random() * 0.55);
-      ctx.beginPath();
-      ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
-      ctx.lineTo(x + Math.cos(a + 0.12) * ((r0 + r1) / 2), y + Math.sin(a - 0.12) * ((r0 + r1) / 2));
-      ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
-      ctx.stroke();
+  // Draw the REAL displaced screen-cut halves!
+  function drawSplitDisplacement(dt) {
+    if (!splitEffect) return;
+    const s = splitEffect;
+    s.life += dt;
+    if (s.life >= s.maxLife) {
+      splitEffect = null;
+      return;
     }
-    ctx.restore();
+
+    const p = s.life / s.maxLife;
+    // Fast snap open (0..0.14), brief hold (0.14..0.38), smooth snap back (0.38..1)
+    let amt = 0;
+    if (p < 0.14) {
+      amt = 1 - Math.pow(1 - p / 0.14, 3);
+    } else if (p < 0.38) {
+      amt = 1;
+    } else {
+      amt = Math.pow(1 - (p - 0.38) / 0.62, 2.2);
+    }
+
+    const shift = s.shiftMax * amt;
+    const along = s.alongMax * amt;
+    const cos = Math.cos(s.angle);
+    const sin = Math.sin(s.angle);
+    const nx = -sin;
+    const ny = cos;
+    const big = Math.max(viewW, viewH) * 2.6;
+
+    // Dark void visible inside the cut gap
+    if (amt > 0.04) {
+      ctx.save();
+      ctx.fillStyle = `rgba(5, 0, 4, ${Math.min(0.95, amt * 1.1)})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.restore();
+    }
+
+    if (s.hasSnap) {
+      // Half A (above cut line) shifted +normal / +along
+      ctx.save();
+      ctx.beginPath();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.rect(-big, -big, big * 2, big);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clip();
+      ctx.translate(nx * -shift + cos * along, ny * -shift + sin * along);
+      ctx.drawImage(snapCanvas, 0, 0, viewW, viewH);
+      ctx.restore();
+
+      // Half B (below cut line) shifted -normal / -along
+      ctx.save();
+      ctx.beginPath();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.rect(-big, 0, big * 2, big);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clip();
+      ctx.translate(nx * shift - cos * along, ny * shift - sin * along);
+      ctx.drawImage(snapCanvas, 0, 0, viewW, viewH);
+      ctx.restore();
+
+      // Glowing seam edges along the displaced cut
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.strokeStyle = `rgba(255, 30, 66, ${amt * 0.92})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-big, -shift);
+      ctx.lineTo(big, -shift);
+      ctx.moveTo(-big, shift);
+      ctx.lineTo(big, shift);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawSlash(s) {
     const t = s.life / s.maxLife;
     const easeOut = 1 - Math.pow(1 - t, 3);
-    const alpha = t < 0.2 ? 1 : Math.max(0, 1 - (t - 0.2) / 0.8);
+    const alpha = t < 0.22 ? 1 : Math.max(0, 1 - (t - 0.22) / 0.78);
     const halfLen = (s.len / 2) * (t < 0.08 ? (t / 0.08) * 1.05 : 1.05);
     const w = s.width * (1 - easeOut * 0.65);
 
@@ -977,18 +964,16 @@
     ctx.rotate(s.angle);
     ctx.globalAlpha = alpha;
 
-    // 1. Dark spatial tear exterior
     ctx.fillStyle = '#070204';
     ctx.beginPath();
     ctx.moveTo(-halfLen, 0);
-    ctx.quadraticCurveTo(0, -w * 1.55, halfLen, 0);
-    ctx.quadraticCurveTo(0, w * 1.55, -halfLen, 0);
+    ctx.quadraticCurveTo(0, -w * 1.45, halfLen, 0);
+    ctx.quadraticCurveTo(0, w * 1.45, -halfLen, 0);
     ctx.closePath();
     ctx.fill();
 
-    // 2. Crimson cursed-energy edge
     ctx.strokeStyle = '#ff143c';
-    ctx.lineWidth = Math.max(2, w * 0.55);
+    ctx.lineWidth = Math.max(2, w * 0.5);
     ctx.shadowColor = '#ff002b';
     ctx.shadowBlur = 24;
     ctx.beginPath();
@@ -998,7 +983,6 @@
     ctx.closePath();
     ctx.stroke();
 
-    // 3. Blinding white inner blade line
     ctx.shadowBlur = 12;
     ctx.fillStyle = '#fff5f7';
     ctx.beginPath();
@@ -1007,22 +991,160 @@
     ctx.quadraticCurveTo(0, Math.max(1.5, w * 0.28), -halfLen * 0.98, 0);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
 
-    // 4. Jagged horizontal distortion lines (Sukuna-style space cleave)
-    if (s.style === 'kai') {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (let i = -3; i <= 3; i++) {
-        const lx = i * halfLen * 0.22;
-        const off = Math.sin(s.seed + i * 3.1 + t * 18) * w * 1.9;
-        ctx.moveTo(lx - 26, off);
-        ctx.lineTo(lx + 26, off + (i % 2 === 0 ? 4 : -4));
+  function drawAoOrb(dt) {
+    if (!aoActive && aoPower <= 0.01) return;
+    if (aoActive) {
+      aoPower = Math.min(1, aoPower + dt * 2.4);
+      // Spawn inward suction particles!
+      if (Math.random() < 0.78) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 120 + Math.random() * 140;
+        particles.push({
+          x: aoPos.x + Math.cos(a) * d,
+          y: aoPos.y + Math.sin(a) * d,
+          vx: -Math.cos(a) * 280,
+          vy: -Math.sin(a) * 280,
+          size: 2.2 + Math.random() * 3,
+          color: Math.random() < 0.4 ? '#e0f2fe' : '#2563eb',
+          life: 0,
+          maxLife: 0.42,
+        });
       }
-      ctx.stroke();
+    } else {
+      aoPower = Math.max(0, aoPower - dt * 2.8);
     }
 
+    const r = 22 + aoPower * 36;
+    ctx.save();
+    // Swirling blue gravitational halo
+    const g = ctx.createRadialGradient(aoPos.x, aoPos.y, 4, aoPos.x, aoPos.y, r * 2.1);
+    g.addColorStop(0, '#e0f2fe');
+    g.addColorStop(0.28, '#38bdf8');
+    g.addColorStop(0.55, '#1d4ed8');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(aoPos.x, aoPos.y, r * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright inner core
+    ctx.fillStyle = '#08142b';
+    ctx.strokeStyle = '#60a5fa';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 28;
+    ctx.beginPath();
+    ctx.arc(aoPos.x, aoPos.y, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Orbiting rings
+    const t = performance.now() / 220;
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(aoPos.x, aoPos.y, r * 1.15, r * 0.42, t, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(aoPos.x, aoPos.y, r * 1.15, r * 0.42, -t * 1.2 + 1, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
+  }
+
+  function drawMurasaki(dt) {
+    if (!murasakiSeq) return;
+    const m = murasakiSeq;
+    m.t += dt;
+
+    if (m.stage === 'merge') {
+      const dur = 0.72;
+      const p = Math.min(1, m.t / dur);
+      const ease = p * p;
+      const sep = (1 - ease) * Math.min(viewW, 320) * 0.55;
+
+      // Left Blue Orb (蒼)
+      const bx = m.cx - sep;
+      const gx = m.cx + sep;
+
+      ctx.save();
+      const bg = ctx.createRadialGradient(bx, m.cy, 4, bx, m.cy, 62);
+      bg.addColorStop(0, '#e0f2fe');
+      bg.addColorStop(0.4, '#2563eb');
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(bx, m.cy, 62, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Right Red Orb (赫)
+      const rg = ctx.createRadialGradient(gx, m.cy, 4, gx, m.cy, 62);
+      rg.addColorStop(0, '#ffe4e6');
+      rg.addColorStop(0.4, '#e11d48');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(gx, m.cy, 62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (p >= 1) {
+        m.stage = 'blast';
+        m.t = 0;
+        flashColor = '#e9d5ff';
+        flashAlpha = 0.65;
+        shakeMag = 24;
+        rings.push({ x: m.cx, y: m.cy, r: 24, maxR: Math.max(viewW, viewH) * 0.95, color: '#a855f7', life: 0, maxLife: 0.9, width: 32 });
+        rings.push({ x: m.cx, y: m.cy, r: 10, maxR: Math.max(viewW, viewH) * 0.68, color: '#f5d0fe', life: 0, maxLife: 0.65, width: 16 });
+        for (let i = 0; i < 84; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 160 + Math.random() * 620;
+          particles.push({
+            x: m.cx, y: m.cy,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            size: 2.5 + Math.random() * 5.5,
+            color: i % 3 === 0 ? '#ffffff' : (i % 2 === 0 ? '#c084fc' : '#7e22ce'),
+            life: 0,
+            maxLife: 0.55 + Math.random() * 0.55,
+          });
+        }
+      }
+    } else {
+      const dur = 1.05;
+      const p = m.t / dur;
+      if (p >= 1) {
+        murasakiSeq = null;
+        return;
+      }
+      const r = 46 + (1 - Math.pow(1 - p, 2.2)) * Math.max(viewW, viewH) * 0.55;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      const pg = ctx.createRadialGradient(m.cx, m.cy, 6, m.cx, m.cy, r);
+      pg.addColorStop(0, '#ffffff');
+      pg.addColorStop(0.28, '#e879f9');
+      pg.addColorStop(0.6, '#7e22ce');
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(m.cx, m.cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Purple electric arcs
+      ctx.strokeStyle = '#f5d0fe';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(m.cx, m.cy);
+        ctx.lineTo(m.cx + Math.cos(a + 0.14) * r * 0.55, m.cy + Math.sin(a - 0.14) * r * 0.55);
+        ctx.lineTo(m.cx + Math.cos(a) * r * 1.15, m.cy + Math.sin(a) * r * 1.15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   function drawDomainOverlay(dt) {
@@ -1031,166 +1153,135 @@
     domainNextSlash -= dt;
     if (domainNextSlash <= 0) {
       domainNextSlash = 0.08 + Math.random() * 0.08;
-      spawnSlash(
-        Math.random() * viewW,
-        Math.random() * viewH,
-        (Math.random() - 0.5) * Math.PI,
-        0.55 + Math.random() * 0.55,
-        'hachi'
-      );
+      spawnSlash(Math.random() * viewW, Math.random() * viewH, (Math.random() - 0.5) * Math.PI, 0.7, 'hachi');
       shakeMag = Math.max(shakeMag, 6);
     }
-
-    const a = Math.min(1, domainTimer / 0.5);
+    const a = Math.min(1, domainTimer / 0.45);
     ctx.save();
-    ctx.fillStyle = `rgba(90, 0, 18, ${0.34 * a})`;
+    ctx.fillStyle = `rgba(90, 0, 18, ${0.32 * a})`;
     ctx.fillRect(0, 0, viewW, viewH);
-
-    // Subtle dark shrine crest silhouette
-    ctx.strokeStyle = `rgba(255, 30, 66, ${0.42 * a})`;
-    ctx.lineWidth = 2.5;
-    const cx = viewW / 2;
-    const cy = viewH / 2;
-    const r = Math.min(viewW, viewH) * 0.34;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
   }
 
-  // Gesture logic loop
   function updateGesture(now, dt) {
     if (!handLandmarker || !modelReady || mode !== 'camera' || videoEl.readyState < 2) return;
     if (videoEl.currentTime === lastVideoTime) return;
     lastVideoTime = videoEl.currentTime;
 
     let res = null;
-    try {
-      res = handLandmarker.detectForVideo(videoEl, now);
-    } catch (e) {
-      return;
-    }
+    try { res = handLandmarker.detectForVideo(videoEl, now); } catch (e) { return; }
 
     const hands = res?.landmarks || [];
-    const cooldown = now - lastTriggerTime < 420;
+    const cooldown = now - lastTriggerTime < 340;
 
     if (hands.length === 0) {
-      charge = Math.max(0, charge - dt * 2.5);
-      chargeStillTime = 0;
-      prevPoint = null;
-      currentPose = 'none';
+      aoActive = false;
+      prevPt = null;
+      crossHoldTime = 0;
+      palmHoldTime = 0;
+      twoHandMergeTime = 0;
       posePill.textContent = '手をかざしてください';
       setStatus('手・指トラッキング稼働中', 'ready');
-      handsCloseTime = 0;
-      lastHandsCount = 0;
       return;
     }
 
-    // Two hands brought close together -> 領域展開
+    // Two hands close together: either 領域展開 (both open palms) or 虚式「茈」(one hand 1-finger/pinch + other hand)
     if (hands.length === 2) {
-      const p1 = lmToView(hands[0][9]);
-      const p2 = lmToView(hands[1][9]);
-      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-      if (d < Math.min(viewW, viewH) * 0.28) {
-        handsCloseTime += dt;
-        posePill.textContent = `印を結んでいます… ${Math.min(100, Math.round(handsCloseTime * 125))}%`;
-        setStatus('領域展開チャージ中', 'charging');
-        drawChargeAura((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, Math.min(1, handsCloseTime / 0.8), 'kai');
-        if (handsCloseTime > 0.8 && !cooldown && domainTimer <= 0) {
-          fireDomain();
-          handsCloseTime = 0;
+      const h1 = classifyHand(hands[0]);
+      const h2 = classifyHand(hands[1]);
+      const d = Math.hypot(h1.pt.x - h2.pt.x, h1.pt.y - h2.pt.y);
+      if (d < Math.min(viewW, viewH) * 0.30) {
+        if (h1.pose === 'open' && h2.pose === 'open') {
+          palmHoldTime += dt;
+          posePill.textContent = `🙏 領域展開 ${Math.min(100, Math.round(palmHoldTime * 135))}%`;
+          setStatus('印を検出中', 'active');
+          if (palmHoldTime > 0.72 && !cooldown && domainTimer <= 0) {
+            fireDomain();
+            palmHoldTime = 0;
+          }
+          return;
+        } else {
+          twoHandMergeTime += dt;
+          posePill.textContent = `茈 融合中 ${Math.min(100, Math.round(twoHandMergeTime * 170))}%`;
+          setStatus('虚式チャージ中', 'active');
+          if (twoHandMergeTime > 0.55 && !cooldown && !murasakiSeq) {
+            fireMurasaki((h1.pt.x + h2.pt.x) / 2, (h1.pt.y + h2.pt.y) / 2);
+            twoHandMergeTime = 0;
+          }
+          return;
         }
-        return;
       }
     }
-    handsCloseTime = 0;
-    lastHandsCount = hands.length;
+    palmHoldTime = 0;
+    twoHandMergeTime = 0;
 
     const info = classifyHand(hands[0]);
-    currentPose = info.pose;
-    posePoint = info.pt;
 
-    // Velocity calculation
-    if (prevPoint) {
-      const ivx = (info.pt.x - prevPoint.x) / Math.max(0.016, dt);
-      const ivy = (info.pt.y - prevPoint.y) / Math.max(0.016, dt);
-      smoothVx = smoothVx * 0.45 + ivx * 0.55;
-      smoothVy = smoothVy * 0.45 + ivy * 0.55;
+    if (prevPt) {
+      const ivx = (info.pt.x - prevPt.x) / Math.max(0.016, dt);
+      const ivy = (info.pt.y - prevPt.y) / Math.max(0.016, dt);
+      smoothVx = smoothVx * 0.42 + ivx * 0.58;
+      smoothVy = smoothVy * 0.42 + ivy * 0.58;
     } else {
       smoothVx = 0;
       smoothVy = 0;
     }
     const speed = Math.hypot(smoothVx, smoothVy);
-    prevPoint = { x: info.pt.x, y: info.pt.y };
+    prevPt = { x: info.pt.x, y: info.pt.y };
 
-    // Fist -> Open explosion combo
-    if (info.pose === 'fist') {
-      chargeType = 'fist';
-      charge = Math.min(1, charge + dt * 1.15);
-      lastFistTime = now;
-      posePill.textContent = `✊ 衝撃波チャージ ${Math.round(charge * 100)}%`;
-      setStatus('術式チャージ中', 'charging');
-    } else if (info.pose === 'open' && lastPose === 'fist' && now - lastFistTime < 750 && charge > 0.25 && !cooldown) {
-      fireShock(info.pt.x, info.pt.y);
-      charge = 0;
-      chargeType = null;
-    } else if (info.pose === 'kai_two') {
-      // 2-finger charge -> swipe = 解 (or hold still 1.6s = 領域展開)
-      chargeType = 'kai';
-      charge = Math.min(1, charge + dt * 1.15);
-      if (!twoFingerOrigin) twoFingerOrigin = { x: info.pt.x, y: info.pt.y };
-      const disp = Math.hypot(info.pt.x - twoFingerOrigin.x, info.pt.y - twoFingerOrigin.y);
+    // 1. Crossed fingers (無量空処の印) -> 虚式「茈」
+    if (info.pose === 'cross') {
+      aoActive = false;
+      crossHoldTime += dt;
+      posePill.textContent = `🤞 虚式「茈」 ${Math.min(100, Math.round(crossHoldTime * 165))}%`;
+      setStatus('虚式ポーズ検出', 'active');
+      if (crossHoldTime > 0.58 && !cooldown && !murasakiSeq) {
+        fireMurasaki(info.pt.x, info.pt.y);
+        crossHoldTime = 0;
+      }
+      lastPose = info.pose;
+      return;
+    }
+    crossHoldTime = 0;
 
-      if (speed > 480 && charge > 0.14 && !cooldown) {
-        const ang = Math.atan2(smoothVy, smoothVx);
-        fireKai(info.pt.x, info.pt.y, ang, Math.min(1.4, 0.7 + charge * 0.75));
-        charge = 0;
-        chargeStillTime = 0;
-        twoFingerOrigin = null;
+    // 2. 2 fingers -> INSTANT 解 on slide (NO CHARGE!)
+    if (info.pose === 'kai_two') {
+      aoActive = false;
+      if (speed > 360 && !cooldown) {
+        fireKai(info.pt.x, info.pt.y, Math.atan2(smoothVy, smoothVx));
       } else {
-        if (disp < 38) {
-          chargeStillTime += dt;
-        } else {
-          chargeStillTime = 0;
-          twoFingerOrigin = { x: info.pt.x, y: info.pt.y };
-        }
-        if (chargeStillTime > 1.6 && !cooldown && domainTimer <= 0) {
-          fireDomain();
-          charge = 0;
-          chargeStillTime = 0;
-        } else {
-          posePill.textContent = `✌️ 解 チャージ ${Math.round(charge * 100)}%（振って斬る）`;
-          setStatus('術式チャージ中', 'charging');
-        }
+        posePill.textContent = '✌️ 解（スライドで即斬撃！）';
+        setStatus('解 待機中', 'active');
       }
-    } else if (info.pose === 'fuga_one' || info.pose === 'pinch') {
-      chargeType = 'fuga';
-      charge = Math.min(1, charge + dt * 1.2);
-      posePill.textContent = `☝️ 竈・開 チャージ ${Math.round(charge * 100)}%`;
-      setStatus('炎撃チャージ中', 'charging');
-      if (speed > 560 && charge > 0.25 && !cooldown) {
-        fireFuga(info.pt.x, info.pt.y, Math.atan2(smoothVy, smoothVx));
-        charge = 0;
-      }
-    } else if (info.pose === 'open') {
-      twoFingerOrigin = null;
-      chargeStillTime = 0;
-      if (speed > 760 && !cooldown) {
-        fireHachi(info.pt.x, info.pt.y);
-        charge = 0;
+    }
+    // 3. Single index finger -> 蒼 (continuous suction orb)
+    else if (info.pose === 'ao_one') {
+      if (lastPose === 'pinch' && now - lastPinchTime < 550 && !cooldown) {
+        // Pinch released into flick -> 赫!
+        aoActive = false;
+        fireAka(info.pt.x, info.pt.y);
       } else {
-        charge = Math.max(0, charge - dt * 1.8);
-        posePill.textContent = '🖐️ パー（素早く振って捌）';
-        setStatus('手・指トラッキング稼働中', 'ready');
+        aoActive = true;
+        aoPos = { x: info.pt.x, y: info.pt.y };
+        posePill.textContent = '☝️ 術式順転「蒼」';
+        setStatus('蒼 展開中', 'active');
       }
-    } else {
-      twoFingerOrigin = null;
-      chargeStillTime = 0;
-      charge = Math.max(0, charge - dt * 1.6);
-      posePill.textContent = '手認識中…';
+    }
+    // 4. Pinch -> prepare 赫
+    else if (info.pose === 'pinch') {
+      aoActive = false;
+      lastPinchTime = now;
+      posePill.textContent = '👌 赫（パッと離して弾く！）';
+      setStatus('赫 待機中', 'active');
+    }
+    // 5. Open palm after pinch -> fire 赫!
+    else if (info.pose === 'open' && lastPose === 'pinch' && now - lastPinchTime < 600 && !cooldown) {
+      aoActive = false;
+      fireAka(info.pt.x, info.pt.y);
+    }
+    else {
+      aoActive = false;
+      posePill.textContent = '待機中';
       setStatus('手・指トラッキング稼働中', 'ready');
     }
 
@@ -1207,21 +1298,30 @@
 
     ctx.clearRect(0, 0, viewW, viewH);
 
-    // Subtle dark vignette in touch mode so effects pop
+    // Touch mode background
     if (mode === 'touch') {
       const bg = ctx.createRadialGradient(viewW / 2, viewH / 2, 40, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
-      bg.addColorStop(0, '#1e1018');
+      bg.addColorStop(0, '#2a1628');
+      bg.addColorStop(0.55, '#110a16');
       bg.addColorStop(1, '#060408');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, viewW, viewH);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < viewW; gx += 48) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, viewH); ctx.stroke();
+      }
+      for (let gy = 0; gy < viewH; gy += 48) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(viewW, gy); ctx.stroke();
+      }
     }
 
-    // Screen shake transform
+    // Screen shake
     let sx = 0, sy = 0;
     if (shakeMag > 0.2) {
       sx = (Math.random() - 0.5) * shakeMag * 2;
       sy = (Math.random() - 0.5) * shakeMag * 2;
-      shakeMag *= Math.pow(0.04, dt);
+      shakeMag *= Math.pow(0.035, dt);
     } else {
       shakeMag = 0;
     }
@@ -1230,14 +1330,35 @@
     ctx.translate(sx, sy);
 
     updateGesture(now, dt);
-    drawDomainOverlay(dt);
+    if (aoTouchTimer > 0) {
+      aoTouchTimer -= dt;
+      if (aoTouchTimer <= 0) aoActive = false;
+    }
 
-    // Touch charge preview
-    if (touchActive && touchCur) {
-      const ratio = Math.min(1, (now - touchStartTime) / 900);
-      drawChargeAura(touchCur.x, touchCur.y, 0.35 + ratio * 0.65, 'kai');
-    } else if (charge > 0.05 && currentPose !== 'none') {
-      drawChargeAura(posePoint.x, posePoint.y, charge, chargeType || 'kai');
+    // Screen cut displacement goes UNDER slash flash!
+    drawSplitDisplacement(dt);
+    drawDomainOverlay(dt);
+    drawAoOrb(dt);
+    drawMurasaki(dt);
+
+    // Expanding Aka orbs
+    for (let i = akaOrbs.length - 1; i >= 0; i--) {
+      const o = akaOrbs[i];
+      o.life += dt;
+      if (o.life >= o.maxLife) { akaOrbs.splice(i, 1); continue; }
+      const p = o.life / o.maxLife;
+      const r = 18 + p * 82;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      const rg = ctx.createRadialGradient(o.x, o.y, 4, o.x, o.y, r);
+      rg.addColorStop(0, '#ffffff');
+      rg.addColorStop(0.32, '#ff1e3c');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Rings
@@ -1252,7 +1373,7 @@
       ctx.globalAlpha = 1 - p;
       ctx.lineWidth = r.width * (1 - p * 0.7);
       ctx.shadowColor = r.color;
-      ctx.shadowBlur = 20;
+      ctx.shadowBlur = 22;
       ctx.beginPath();
       ctx.arc(r.x, r.y, rr, 0, Math.PI * 2);
       ctx.stroke();
@@ -1267,26 +1388,6 @@
       drawSlash(s);
     }
 
-    // Flames
-    for (let i = flames.length - 1; i >= 0; i--) {
-      const f = flames[i];
-      f.life += dt;
-      if (f.life >= f.maxLife) { flames.splice(i, 1); continue; }
-      f.x += f.vx * dt;
-      f.y += f.vy * dt;
-      f.vx *= Math.pow(0.25, dt);
-      f.vy *= Math.pow(0.25, dt);
-      const p = f.life / f.maxLife;
-      ctx.save();
-      const col = p < 0.3 ? '#fff7d1' : (p < 0.65 ? '#ff7b00' : '#b91c1c');
-      ctx.fillStyle = col;
-      ctx.globalAlpha = 1 - p;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.size * (1 - p * 0.55), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
     // Particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
@@ -1294,8 +1395,8 @@
       if (pt.life >= pt.maxLife) { particles.splice(i, 1); continue; }
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= Math.pow(0.22, dt);
-      pt.vy *= Math.pow(0.22, dt);
+      pt.vx *= Math.pow(0.24, dt);
+      pt.vy *= Math.pow(0.24, dt);
       const p = pt.life / pt.maxLife;
       ctx.save();
       ctx.fillStyle = pt.color;
@@ -1306,7 +1407,6 @@
 
     ctx.restore();
 
-    // Flash overlay
     if (flashAlpha > 0.01) {
       ctx.save();
       ctx.fillStyle = flashColor;
@@ -1319,10 +1419,9 @@
     }
   }
 
-  async function startCamera(nextFacing) {
+  async function startRearCamera() {
     ensureAudio();
     clearError();
-    facing = nextFacing;
     if (stream) {
       for (const t of stream.getTracks()) t.stop();
       stream = null;
@@ -1330,21 +1429,20 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: { ideal: facing },
+          facingMode: { ideal: 'environment' },
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
         audio: false,
       });
       videoEl.srcObject = stream;
-      videoEl.classList.toggle('mirrored', facing === 'user');
       videoEl.style.display = 'block';
       await videoEl.play();
       mode = 'camera';
       enterActive(false);
       initHandModel();
     } catch (err) {
-      showError('カメラを起動できませんでした。Safariのカメラ許可を確認するか、「画面タッチで技を試す」を使ってください。');
+      showError('背面カメラを起動できませんでした。Safariのカメラ許可を確認するか、「画面タッチで技を試す」を使ってください。');
     }
   }
 
@@ -1355,7 +1453,7 @@
     mode = 'touch';
     enterActive(true);
     setStatus('タッチ操作モード', 'ready');
-    posePill.textContent = 'スワイプで「解」';
+    posePill.textContent = 'スワイプで即「解」';
   }
 
   function enterActive(isTouch) {
@@ -1364,7 +1462,6 @@
     hudTop.style.display = 'flex';
     hudBottom.style.display = 'flex';
     demoQuickBar.style.display = isTouch ? 'flex' : 'none';
-    flipBtn.style.display = isTouch ? 'none' : 'block';
     lastFrame = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);
@@ -1379,7 +1476,10 @@
     }
     videoEl.srcObject = null;
     mode = null;
+    aoActive = false;
     domainTimer = 0;
+    splitEffect = null;
+    murasakiSeq = null;
     hudTop.style.display = 'none';
     hudBottom.style.display = 'none';
     guideSheet.classList.remove('open');
@@ -1387,7 +1487,7 @@
     clearError();
   }
 
-  // Touch / Mouse swipe on canvas works anytime (even in camera mode as backup!)
+  // Instant touch swipe = 解 (no charge!)
   canvas.addEventListener('pointerdown', (e) => {
     if (!running) return;
     ensureAudio();
@@ -1405,32 +1505,23 @@
     const dx = e.clientX - touchStart.x;
     const dy = e.clientY - touchStart.y;
     const d = Math.hypot(dx, dy);
-    const held = performance.now() - touchStartTime;
     touchActive = false;
-    if (d > 38) {
-      const ang = Math.atan2(dy, dx);
-      const power = Math.min(1.4, 0.75 + held / 1100);
-      fireKai((touchStart.x + e.clientX) / 2, (touchStart.y + e.clientY) / 2, ang, power);
-    } else if (held > 650) {
-      fireDomain();
-    } else {
-      fireHachi(e.clientX, e.clientY);
+    if (d > 32) {
+      fireKai((touchStart.x + e.clientX) / 2, (touchStart.y + e.clientY) / 2, Math.atan2(dy, dx));
     }
   });
 
-  // Buttons
-  startFrontBtn.addEventListener('click', () => startCamera('user'));
-  startRearBtn.addEventListener('click', () => startCamera('environment'));
+  startRearBtn.addEventListener('click', startRearCamera);
   startTouchBtn.addEventListener('click', startTouchMode);
   backBtn.addEventListener('click', stopAll);
 
-  flipBtn.addEventListener('click', () => {
-    if (mode !== 'camera') return;
-    startCamera(facing === 'user' ? 'environment' : 'user');
-  });
+  guideBtn.addEventListener('click', () => guideSheet.classList.toggle('open'));
 
-  guideBtn.addEventListener('click', () => {
-    guideSheet.classList.toggle('open');
+  textBtn.addEventListener('click', () => {
+    showText = !showText;
+    textBtn.textContent = showText ? '文字 ON' : '文字 OFF';
+    textBtn.classList.toggle('active', showText);
+    if (!showText) skillBanner.classList.remove('show');
   });
 
   soundBtn.addEventListener('click', () => {
@@ -1444,10 +1535,15 @@
     chip.addEventListener('click', () => {
       ensureAudio();
       const k = chip.dataset.fire;
-      if (k === 'kai') fireKai(viewW / 2, viewH / 2, -0.25, 1.2);
-      if (k === 'hachi') fireHachi(viewW / 2, viewH / 2);
-      if (k === 'fuga') fireFuga(viewW / 2, viewH / 2);
-      if (k === 'shock') fireShock(viewW / 2, viewH / 2);
+      if (k === 'kai') fireKai(viewW / 2, viewH / 2, -0.22);
+      if (k === 'ao') {
+        aoActive = true;
+        aoPos = { x: viewW / 2, y: viewH / 2 };
+        aoTouchTimer = 2.0;
+        showBanner('蒼', '#38bdf8');
+      }
+      if (k === 'aka') fireAka(viewW / 2, viewH / 2);
+      if (k === 'murasaki') fireMurasaki(viewW / 2, viewH / 2);
       if (k === 'domain') fireDomain();
     });
   }
